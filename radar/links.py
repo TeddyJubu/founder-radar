@@ -40,6 +40,26 @@ def _as_mapping(row: Any) -> Mapping[str, Any]:
         return {}
 
 
+def durable_verify_url(source_key: str | None, url: str | None) -> str:
+    """The stored citation QA may actually fetch, not the openable display URL.
+
+    Innovate UK items cite the month's workbook file. UKRI deletes superseded
+    uploads (Nov 2026: `IUK-181126-…ToPresent.xlsx` is a 404), so a literal GET
+    would reject a real award as `source_dead`. The durable, reviewable anchor
+    is the permanent funded-projects publication — the same target the GtR
+    citation repair rewrites to — carrying the workbook's project/participant
+    fragment verbatim.
+    """
+    text = str(url or "").strip()
+    if source_key != "innovate_uk" or not is_workbook_url(text):
+        return text
+    from radar.sources.innovate_uk import PUBLICATION
+    parts = urlsplit(text)
+    if parts.hostname != urlsplit(PUBLICATION).hostname:
+        return text
+    return f"{PUBLICATION}#{parts.fragment}"
+
+
 def prefer_evidence_sources(
     rows: Sequence[Any],
 ) -> list[dict[str, Any]]:

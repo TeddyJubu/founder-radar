@@ -131,20 +131,24 @@ def test_default_run_rejects_fresh_dead_source_even_with_cached_hermes_pass(db, 
     assert qa_state(db, cid) == 'reject'
 
 
-def test_workbook_card_verifies_the_stored_citation_not_the_openable_page(db):
-    """Regression: the openable GtR page is for humans; robots.txt there
-    disallows the crawler, so verifying it withheld every Innovate UK card."""
+def test_workbook_card_verifies_the_durable_publication_not_the_openable_page(db):
+    """Regression: the openable GtR page is for humans (robots.txt disallows
+    the crawler), and the month's workbook file is deleted when superseded.
+    The durable verifiable anchor is the permanent publication page."""
     from radar.store.db import now_iso
     cid = seed_companies(db, count=1, shortlist=1)[0]
-    workbook = ("https://www.gov.uk/government/publications/"
-                "innovate-uk-funded-projects-since-2004/book.xlsx"
+    workbook = ("https://www.ukri.org/wp-content/uploads/2022/03/"
+                "IUK-181126-FundedProjects.xlsx"
                 "#project=10001234&participant=Company%200001%20Ltd")
+    durable = ("https://www.ukri.org/publications/"
+               "innovate-uk-funded-projects-since-2004/"
+               "#project=10001234&participant=Company%200001%20Ltd")
     db.execute("UPDATE company_source SET source_key='innovate_uk', "
                "external_id='10001234', source_url=?, last_seen=? "
                "WHERE company_id=?", (workbook, now_iso(), cid))
     card = load_today_cards(db, default_config(), company_id=cid)[0]
     assert card.source_url == "https://gtr.ukri.org/projects?ref=10001234"
-    assert card.verify_url == workbook
+    assert card.verify_url == durable
     seen = []
 
     def verify(db, url):
@@ -152,12 +156,12 @@ def test_workbook_card_verifies_the_stored_citation_not_the_openable_page(db):
         return verifier("reachable")(db, url)
 
     result = check_one(db, card, checker=Checker(), source_verifier=verify)
-    assert seen == [workbook]
+    assert seen == [durable]
     assert result.verdict == "pass"
 
     # qa_state reads the proof under the same citation key.
     from tests.fakes import source_link_proof
-    source_link_proof(db, workbook)
+    source_link_proof(db, durable)
     record_check(db, card, TodayCheckResult(verdict="pass", checker="hermes"))
     assert qa_state(db, cid) == "pass"
 

@@ -192,10 +192,10 @@ class TodayCard:
     route: str | None = None
     website: str | None = None
     source_url: str | None = None
-    # The stored citation (e.g. the Innovate UK workbook) that provenance
-    # verifies. `source_url` may be a human-openable rewrite (a GtR page) the
-    # crawler's robots policy forbids fetching; it is not verification
-    # evidence. Kept out of `blob()` so card hashes are unchanged.
+    # The citation provenance verifies. `source_url` may be a human-openable
+    # rewrite (a GtR page) the crawler's robots policy forbids fetching; and a
+    # superseded workbook file is a transient artifact — the durable anchor is
+    # the publication page. Kept out of `blob()` so card hashes are unchanged.
     verify_url: str | None = field(default=None, compare=False)
     source_key: str | None = None
     fund_key: str | None = None
@@ -1014,7 +1014,7 @@ def load_today_cards(
         ):
             continue
         geo_rule, geo_values = _vehicle_geo(cfg, _row_get(row, "vehicle_key"))
-        from radar.links import openable_url
+        from radar.links import durable_verify_url, openable_url
         from radar.qa.evidence import source_evidence, _number
         # Evidence lookup needs the stored citation; the card blob opens a page.
         evidence = source_evidence(db, row["company_id"], source_key, source_url)
@@ -1032,7 +1032,7 @@ def load_today_cards(
             route=route,
             website=_row_get(row, "website_url"),
             source_url=openable_url(source_url, external_id),
-            verify_url=source_url,
+            verify_url=durable_verify_url(source_key, source_url),
             source_key=source_key,
             fund_key=_row_get(row, "fund_key"),
             vehicle_key=_row_get(row, "vehicle_key"),
