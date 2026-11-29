@@ -147,7 +147,7 @@ def test_two_factor_portal_is_pinned_and_provisioned():
     # Pinned module version; a deploy without the module must fail loudly.
     assert "github.com/greenpau/caddy-security@v" in installer
     assert "caddyserver.com/api/download" in installer
-    assert "http.handlers.authorize" in installer
+    assert "http.handlers.authorization" in installer
     assert "deploy aborted" in installer
     # The systemd unit must run the pinned build, not the deb's binary.
     assert "ExecStart=/usr/local/bin/caddy run" in installer

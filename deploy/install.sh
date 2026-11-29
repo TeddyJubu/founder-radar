@@ -563,13 +563,13 @@ https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" \
   # silently downgrade the login surface to a single factor.
   CADDY_SECURITY_MODULE="github.com/greenpau/caddy-security@v1.7.0"
   if ! /usr/local/bin/caddy list-modules 2>/dev/null \
-       | grep -q "http.handlers.authorize"; then
+       | grep -q "http.handlers.authorization"; then
     say "installing caddy with $CADDY_SECURITY_MODULE"
     curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=amd64&p=${CADDY_SECURITY_MODULE/@/%40}" \
       -o /usr/local/bin/caddy.new
     chmod 755 /usr/local/bin/caddy.new
     if ! /usr/local/bin/caddy.new list-modules 2>/dev/null \
-         | grep -q "http.handlers.authorize"; then
+         | grep -q "http.handlers.authorization"; then
       say "ERROR: downloaded caddy lacks the security module; deploy aborted"
       exit 1
     fi
