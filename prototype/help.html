@@ -152,12 +152,14 @@ a { color: var(--blue); }
   </ul>
 
   <h2>Change the login password</h2>
-  <p>This app sits behind a Caddy reverse proxy with basic auth. On the server,
+  <p>This app sits behind a Caddy two-factor login portal (password + TOTP
+     authenticator). On the server,
      use your owner SSH terminal and run <code>caddy hash-password</code>.
      Enter the password at its private prompt, then put the
      resulting hash into <code>RADAR_WEB_PASS_HASH</code> in
-     <code>/opt/founder-radar/.env</code>, then restart Caddy with
-     <code>sudo systemctl restart caddy</code>. This requires owner administrator access;
+     <code>/opt/founder-radar/.env</code>, then re-run the installer with
+     <code>sudo bash /opt/founder-radar/app/deploy/install.sh</code> so the
+     portal picks up the new hash. This requires owner administrator access;
      the Radar command wrapper does not grant it. The username is
      <code>RADAR_WEB_USER</code> in the same file. Never write the plaintext
      password into the repo, a chat thread, or anywhere else that is not the

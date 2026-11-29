@@ -33,6 +33,54 @@
 # Aryan gets the password over a channel that is not this repo, not a commit
 # message, and not a chat thread — 08-deployment's own rule about the Google
 # service-account key applies to every credential this project touches.
+#
+# Two-factor login is the caddy-security portal below (built binary, see
+# install.sh): factor one is RADAR_WEB_USER's password, factor two a TOTP
+# authenticator the reviewer enrolls at /auth/profile/ — `require mfa` makes
+# first login demand enrollment. The password hash still lives only in
+# /opt/founder-radar/.env; install.sh rewrites it as the authcrunch import
+# form (bcrypt:COST:<hash>) plus a session signing key into
+# /etc/caddy/security.env (mode 600, not in this repo). The identity store
+# (users.json incl. the enrolled TOTP secret) lives at /etc/caddy/auth — it
+# is credential material owned by the caddy user, outside the web root.
+#
+# NOTE: no `cookie domain` directive — it must stay host-scoped. Both
+# hostnames share this site; setting the shared parent domain would leak the
+# session cookie to every other site under it.
+{
+	security {
+		local identity store localdb {
+			realm local
+			path /etc/caddy/auth/users.json
+			user {$RADAR_WEB_USER} {
+				name "Founder Radar reviewer"
+				email {$RADAR_WEB_USER}@localdomain.local
+				password "{$RADAR_AUTHP_PASS}" overwrite
+				roles authp/user
+			}
+		}
+		authentication portal radar_portal {
+			crypto default token lifetime 28800
+			crypto key sign-verify {$RADAR_AUTHP_KEY}
+			enable identity store localdb
+			ui {
+				links {
+					"Today" "/" icon "las la-star"
+					"My Identity" "/auth/profile/" icon "las la-user"
+				}
+			}
+			transform user {
+				match realm local
+				require mfa
+			}
+		}
+		authorization policy radar_policy {
+			set auth url /auth/
+			crypto key verify {$RADAR_AUTHP_KEY}
+			allow roles authp/user
+		}
+	}
+}
 
 {$RADAR_WEB_DOMAIN}, {$HERMES_WEB_DOMAIN} {
 	encode gzip
@@ -55,15 +103,15 @@
 	@guideBare path /guide
 	redir @guideBare /guide/ 308
 
-	handle {
-		# Basic auth over TLS. One user, one password — a login system for a
-		# single scout would be ceremony, and this is the control the spec's
-		# "no web server" note was protecting against having to design.
-		basic_auth {
-			{$RADAR_WEB_USER} {$RADAR_WEB_PASS_HASH}
-		}
-
-		# The app binds loopback only, so this proxy is the sole way in.
+	# Portal login + MFA at /auth; everything else requires an authorized
+	# session. The app binds loopback only, so this proxy is the sole way
+	# in — the same guarantee basic auth gave, plus the second factor.
+	@portal path /auth /auth/*
+	route @portal {
+		authenticate with radar_portal at /auth
+	}
+	route {
+		authorize with radar_policy
 		reverse_proxy 127.0.0.1:8787
 
 		# The review queue is per-morning and the verdict write must never be

@@ -107,9 +107,21 @@ def test_backup_script_fails_loudly_without_a_database(tmp_path):
 
 
 def _assert_caddy_has_no_committed_password(text: str) -> None:
-    assert "basic_auth" in text, "the web surface lost its password gate"
-    assert "{$RADAR_WEB_USER} {$RADAR_WEB_PASS_HASH}" in text, \
-        "the password must come from the environment, not the file"
+    # Login is the caddy-security portal: password factor + required TOTP.
+    # Credentials must come from the environment, never the committed file.
+    assert "security {" in text, "the web surface lost its auth portal"
+    assert "authentication portal radar_portal" in text
+    assert "authorization policy radar_policy" in text
+    assert "authenticate with radar_portal at /auth" in text
+    assert "authorize with radar_policy" in text
+    assert "require mfa" in text, "the second factor must be mandatory"
+    assert "user {$RADAR_WEB_USER}" in text
+    assert '"{$RADAR_AUTHP_PASS}"' in text, \
+        "the password hash must come from the environment, not the file"
+    assert "{$RADAR_AUTHP_KEY}" in text
+    # Comments may mention basic_auth; the site block must not enable it.
+    assert "basic_auth {" not in text and "basic_auth{" not in text, \
+        "basic auth must not gate the review route alongside the portal"
     # Every bcrypt hash starts with $2a/$2b/$2y; a committed one here would
     # be a credential in the repo. A plaintext password would be worse.
     assert "$2" not in text, "a bcrypt hash leaked into the Caddyfile"
@@ -118,12 +130,39 @@ def _assert_caddy_has_no_committed_password(text: str) -> None:
 def test_web_surface_requires_a_password():
     """Client-issues plan §3.6 (F17) — the login surface.
 
-    The web app is only ever reachable through Caddy basic auth, and the
-    password must exist only as the environment hash — never as a committed
-    bcrypt hash or plaintext (the client could not log in on 16 Aug, and the
-    password-change procedure is the one thing he asked to control himself).
+    The web app is only ever reachable through the Caddy auth portal
+    (password + TOTP), and the password must exist only as the environment
+    hash — never as a committed bcrypt hash or plaintext (the client could
+    not log in on 16 Aug, and the password-change procedure is the one
+    thing he asked to control himself).
     """
     _assert_caddy_has_no_committed_password(CADDYFILE.read_text())
+
+
+def test_two_factor_portal_is_pinned_and_provisioned():
+    """The portal needs the caddy-security build, its own env file and a
+    writable identity store — all owned by install.sh, or a deploy quietly
+    downgrades the login surface."""
+    installer = INSTALL_SH.read_text()
+    # Pinned module version; a deploy without the module must fail loudly.
+    assert "github.com/greenpau/caddy-security@v" in installer
+    assert "caddyserver.com/api/download" in installer
+    assert "http.handlers.authorize" in installer
+    assert "deploy aborted" in installer
+    # The systemd unit must run the pinned build, not the deb's binary.
+    assert "ExecStart=/usr/local/bin/caddy run" in installer
+    assert "ExecReload=/usr/local/bin/caddy reload" in installer
+    # Authcrunch import form bcrypt:COST:<hash> is derived from
+    # RADAR_WEB_PASS_HASH without ever writing plaintext.
+    assert "RADAR_AUTHP_PASS=bcrypt:%s:%s" in installer
+    assert 'cut -d\'$\' -f3' in installer
+    # The session signing key persists across deploys; the identity store
+    # dir belongs to the caddy user and is private.
+    assert "RADAR_AUTHP_KEY" in installer
+    assert "chmod 600 /etc/caddy/security.env" in installer
+    assert "chown caddy:caddy /etc/caddy/auth" in installer
+    assert "chmod 700 /etc/caddy/auth" in installer
+    assert "/etc/caddy/security.env" in installer
 
 
 def test_hermes_host_is_tls_alias_to_review_ui():

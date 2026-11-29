@@ -348,14 +348,20 @@ unquote() {
 # migrate/Caddy never run). Read only the keys we need, unexpanded.
 web_domain=""
 web_hash_set=0
+web_user=""
+web_hash=""
 hermes_domain=""
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in
     RADAR_WEB_DOMAIN=*)
       web_domain="$(unquote "${line#RADAR_WEB_DOMAIN=}")"
       ;;
+    RADAR_WEB_USER=*)
+      web_user="$(unquote "${line#RADAR_WEB_USER=}")"
+      ;;
     RADAR_WEB_PASS_HASH=*)
       web_hash_set=1
+      web_hash="$(unquote "${line#RADAR_WEB_PASS_HASH=}")"
       ;;
     HERMES_WEB_DOMAIN=*)
       hermes_domain="$(unquote "${line#HERMES_WEB_DOMAIN=}")"
@@ -551,6 +557,46 @@ https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" \
       > /etc/apt/sources.list.d/caddy-stable.list
     apt-get update -qq && apt-get install -y -qq caddy
   fi
+  # The review login is the caddy-security portal (password + TOTP), which
+  # the stock deb lacks. Fetch the pinned official build once and point the
+  # deb's unit at it below; a missing module must fail the deploy, never
+  # silently downgrade the login surface to a single factor.
+  CADDY_SECURITY_MODULE="github.com/greenpau/caddy-security@v1.7.0"
+  if ! /usr/local/bin/caddy list-modules 2>/dev/null \
+       | grep -q "http.handlers.authorize"; then
+    say "installing caddy with $CADDY_SECURITY_MODULE"
+    curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=amd64&p=${CADDY_SECURITY_MODULE/@/%40}" \
+      -o /usr/local/bin/caddy.new
+    chmod 755 /usr/local/bin/caddy.new
+    if ! /usr/local/bin/caddy.new list-modules 2>/dev/null \
+         | grep -q "http.handlers.authorize"; then
+      say "ERROR: downloaded caddy lacks the security module; deploy aborted"
+      exit 1
+    fi
+    mv /usr/local/bin/caddy.new /usr/local/bin/caddy
+  fi
+  # caddy-security needs its own env: the authcrunch import form of the
+  # bcrypt hash (bcrypt:COST:$2y$…) and a session signing key. The key is
+  # generated once and persists so deploys don't log the reviewer out.
+  {
+    authp_key=""
+    if [ -f /etc/caddy/security.env ]; then
+      authp_key="$(sed -n 's/^RADAR_AUTHP_KEY=//p' /etc/caddy/security.env | head -1)"
+    fi
+    if [ -z "$authp_key" ]; then
+      authp_key="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    fi
+    # bcrypt format is $2y$<cost>$<salt+checksum> → fields 2,3 on '$'.
+    web_cost="$(printf '%s' "$web_hash" | cut -d'$' -f3)"
+    printf 'RADAR_AUTHP_PASS=bcrypt:%s:%s\n' "$web_cost" "$web_hash"
+    printf 'RADAR_AUTHP_KEY=%s\n' "$authp_key"
+  } > /etc/caddy/security.env
+  chmod 600 /etc/caddy/security.env
+  # Identity store (users.json incl. the enrolled TOTP secret) — credential
+  # material owned by the caddy user, outside the web root.
+  mkdir -p /etc/caddy/auth
+  chown caddy:caddy /etc/caddy/auth
+  chmod 700 /etc/caddy/auth
   install -m 644 "$HERE/Caddyfile" /etc/caddy/Caddyfile
   if [ -f "$HERE/hermes-webui.caddy" ]; then
     install -m 644 "$HERE/hermes-webui.caddy" /etc/caddy/hermes-webui.caddy
@@ -574,13 +620,19 @@ https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" \
     printf '[Service]\n'
     printf 'EnvironmentFile=%s\n' "$ENV_FILE"
     printf 'EnvironmentFile=-%s\n' "$HERMES_ENV_FILE"
+    printf 'EnvironmentFile=%s\n' "/etc/caddy/security.env"
+    # Run the pinned caddy-security build, not the deb's /usr/bin/caddy.
+    printf 'ExecStart=\n'
+    printf 'ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile\n'
+    printf 'ExecReload=\n'
+    printf 'ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --force\n'
   } > /etc/systemd/system/caddy.service.d/override.conf
   systemctl daemon-reload
   systemctl enable --now caddy
   # Restart (not reload-only): pick up EnvironmentFile + re-issue certs for
   # the hermes.* alias when it is newly added to the site address list.
   systemctl restart caddy
-  say "review surface live at https://$web_domain (password required)"
+  say "review surface live at https://$web_domain (password + TOTP portal)"
   say "teaching guide (public) at https://$web_domain/guide/"
   if [ -n "$hermes_domain" ] && [ "$hermes_domain" != "$web_domain" ]; then
     say "Hermes hostname https://$hermes_domain is a TLS alias to the same review UI"

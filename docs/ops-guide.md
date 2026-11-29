@@ -194,9 +194,14 @@ Sources and Run Log tabs in the sheet.
 
 ## 7. Change the login password
 
-The web review surface sits behind a Caddy reverse proxy with basic auth.
-`https://hermes.<the review host>/` is a TLS alias for the same review UI
-(not the Hermes Agent control plane) and uses the same username and password.
+The web review surface sits behind a Caddy reverse proxy with a two-factor
+login portal (caddy-security): the password below, plus a TOTP code. The
+portal forces authenticator enrollment on first login and manages it at
+`/auth/profile/` — add a second authenticator there rather than sharing the
+secret; the enrolled credentials live in `/etc/caddy/auth/users.json` on the
+server. `https://hermes.<the review host>/` is a TLS alias for the same
+review UI (not the Hermes Agent control plane) and uses the same login —
+the session cookie is per-hostname, so each alias signs in once itself.
 To change the password, on the server:
 
 ```bash
@@ -204,10 +209,13 @@ caddy hash-password --plaintext 'your-new-password'   # prints a bcrypt hash
 ```
 
 Put that hash into `RADAR_WEB_PASS_HASH` in `/opt/founder-radar/.env` (the
-username is `RADAR_WEB_USER` in the same file), then restart:
+username is `RADAR_WEB_USER` in the same file), then re-run the installer —
+`systemctl restart caddy` alone is not enough, because the portal reads the
+derived `bcrypt:COST:` import from `/etc/caddy/security.env`, which only
+`deploy/install.sh` rewrites:
 
 ```bash
-systemctl restart caddy
+sudo bash /opt/founder-radar/app/deploy/install.sh
 ```
 
 Never write the plaintext password into the repo, a chat thread, or anywhere

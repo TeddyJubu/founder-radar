@@ -190,7 +190,7 @@ cp /opt/founder-radar/app/hermes/skills/founder-radar/references/today-check.md 
    ~/.hermes/skills/founder-radar/references/
 ```
 
-Chat stays Telegram-only. Do **not** publish the Hermes Agent control-plane dashboard (`hermes dashboard`) on the public internet. `https://hermes.<RADAR_WEB_DOMAIN>/` (override with `HERMES_WEB_DOMAIN`) is a **TLS alias for the review UI** on `:8787` — same Caddy basic auth as the radar hostname. `deploy/install.sh` writes both hostnames into the Caddyfile on every deploy and **restarts** Caddy so Let's Encrypt can issue/renew the alias cert. Older installs that enabled `hermes-dashboard.service` are stopped and disabled on the next install.
+Chat stays Telegram-only. Do **not** publish the Hermes Agent control-plane dashboard (`hermes dashboard`) on the public internet. `https://hermes.<RADAR_WEB_DOMAIN>/` (override with `HERMES_WEB_DOMAIN`) is a **TLS alias for the review UI** on `:8787` — same two-factor portal login as the radar hostname. `deploy/install.sh` writes both hostnames into the Caddyfile on every deploy and **restarts** Caddy so Let's Encrypt can issue/renew the alias cert. Older installs that enabled `hermes-dashboard.service` are stopped and disabled on the next install.
 
 Finally, in Telegram, message the bot `/sethome` so scheduled deliveries know where to go.
 

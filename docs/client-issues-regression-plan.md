@@ -242,13 +242,16 @@ as the ongoing guard.
 ## F. Access / credentials
 
 ### F17 — Change username/password to something easier to remember — ✅ NEW + 🔧
-The web surface is behind Caddy `basic_auth` driven by `RADAR_WEB_PASS_HASH`
-(`deploy/Caddyfile`); the install script refuses to start public without it.
+The web surface is behind the caddy-security portal driven by
+`RADAR_WEB_PASS_HASH` (`deploy/Caddyfile`) — password + required TOTP;
+the install script refuses to start public without it.
 
 - **NEW** `test_web_surface_requires_a_password` (§3.6) — the Caddyfile must
-  keep a `basic_auth` block reading `RADAR_WEB_USER`/`RADAR_WEB_PASS_HASH`
-  from the environment, and must contain no committed bcrypt hash or
-  plaintext. The login surface is now protected by test, not just process.
+  keep the `radar_portal`/`radar_policy` auth handlers with `require mfa`
+  reading `RADAR_WEB_USER`/`RADAR_AUTHP_PASS` from the environment, and must
+  contain no committed bcrypt hash or plaintext.
+  `test_two_factor_portal_is_pinned_and_provisioned` pins the custom build,
+  `security.env`, and the private identity store in `install.sh`.
 - 🔧 Live: change the password (§4.3) and verify 401 without / 200 with the
   *new* credentials.
 
