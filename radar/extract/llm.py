@@ -448,7 +448,8 @@ class HermesLLM:
         import subprocess
 
         from radar.qa.today import (
-            _hermes_subprocess_env, _refresh_hermes_acl, resolve_hermes_binary,
+            _hermes_subprocess_env, _refresh_hermes_acl, hermes_argv,
+            resolve_hermes_binary,
         )
 
         binary = self._binary or resolve_hermes_binary()
@@ -466,9 +467,11 @@ class HermesLLM:
         _refresh_hermes_acl()
         try:
             completed = run(  # noqa: S603 - fixed argv, no shell
-                [binary, "chat", "-Q", "--oneshot", "--reasoning", "low",
-                 "--max-turns", "1", "--ignore-rules",
-                 "--source", "founder-radar-extract", "--query-file", "-"],
+                # Owner launch under `radar`, like Today QA. No `--source`:
+                # the Codex provider answers it with invalid_params (exit 1).
+                hermes_argv(binary, [
+                    "chat", "-Q", "--oneshot", "--reasoning", "low",
+                    "--max-turns", "1", "--ignore-rules", "--query-file", "-"]),
                 input=prompt, capture_output=True, text=True,
                 timeout=self.timeout, env=_hermes_subprocess_env(),
             )

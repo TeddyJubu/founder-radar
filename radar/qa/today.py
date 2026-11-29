@@ -192,6 +192,11 @@ class TodayCard:
     route: str | None = None
     website: str | None = None
     source_url: str | None = None
+    # The stored citation (e.g. the Innovate UK workbook) that provenance
+    # verifies. `source_url` may be a human-openable rewrite (a GtR page) the
+    # crawler's robots policy forbids fetching; it is not verification
+    # evidence. Kept out of `blob()` so card hashes are unchanged.
+    verify_url: str | None = field(default=None, compare=False)
     source_key: str | None = None
     fund_key: str | None = None
     vehicle_key: str | None = None
@@ -737,7 +742,7 @@ def qa_state(db: Any, company_id: str) -> str | None:
         # be hidden behind a model approval. This is a pure database read.
         try:
             link = _one(db, "SELECT state, expires_at FROM source_link_check WHERE url = ?",
-                        (cards[0].source_url.split("#", 1)[0],))
+                        ((cards[0].verify_url or cards[0].source_url or "").split("#", 1)[0],))
         except sqlite3.OperationalError:
             link = None
         if not link and row["checker"] == "hermes":
@@ -1027,6 +1032,7 @@ def load_today_cards(
             route=route,
             website=_row_get(row, "website_url"),
             source_url=openable_url(source_url, external_id),
+            verify_url=source_url,
             source_key=source_key,
             fund_key=_row_get(row, "fund_key"),
             vehicle_key=_row_get(row, "vehicle_key"),
@@ -1155,7 +1161,10 @@ def check_one(
     # Injected offline checkers may also inject a verifier; the real Hermes
     # path always supplies one. An earlier model pass cannot bypass this GET.
     if source_verifier is not None:
-        outcome = source_verifier(db, card.source_url)
+        # Verify the stored citation, not the openable page: a GtR rewrite is
+        # for humans and its robots.txt disallows the crawler, so approving on
+        # it would hold every workbook card back forever.
+        outcome = source_verifier(db, card.verify_url or card.source_url)
         if outcome.state != "reachable":
             definitive = outcome.state in {"dead", "invalid"}
             result = TodayCheckResult(

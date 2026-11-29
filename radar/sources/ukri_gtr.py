@@ -37,7 +37,6 @@ import base64
 import json
 from datetime import date, datetime, timezone
 from typing import Iterable
-from urllib.parse import quote
 
 from radar.sources._common import (
     LayoutChanged,
@@ -49,6 +48,7 @@ from radar.sources._common import (
     unique_by_id,
 )
 from radar.sources.base import FetchContext, RawItem
+from radar.sources.innovate_uk import PUBLICATION, citation_url
 
 BASE = "https://gtr.ukri.org"
 ENDPOINT = f"{BASE}/api/search/project"
@@ -165,7 +165,10 @@ class UkriGtrAdapter:
             abstract = clean_text(project.get("abstractText"))
             out.append(RawItem(
                 source_key=self.key,
-                source_url=f"{BASE}/projects?ref={quote(str(reference))}",
+                # Cite the official funded-projects publication, not the GtR
+                # project page: gtr.ukri.org robots.txt disallows the crawler,
+                # so a GtR citation can never pass provenance verification.
+                source_url=citation_url(PUBLICATION, str(reference), company),
                 external_id=str(reference),
                 published_at=awarded,
                 title=title,

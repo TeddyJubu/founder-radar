@@ -250,6 +250,32 @@ def test_hermes_extraction_is_one_tool_free_turn_and_parses_the_json(monkeypatch
     assert seen["env"]["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
 
 
+def test_hermes_extraction_sends_no_source_flag_and_uses_the_owner_launch(
+        monkeypatch, tmp_path):
+    """`--source` makes the Codex provider exit 1 (invalid_params); under the
+    radar service account the launch must go through hermes-as-owner like QA."""
+    seen = {}
+
+    def runner(argv, **kw):
+        seen["argv"] = argv
+        return _Done('{"company_name": "Kelvin Bio"}')
+
+    home = tmp_path / "op"
+    (home / ".hermes").mkdir(parents=True)
+    wrapper = tmp_path / "hermes-as-owner.sh"
+    wrapper.write_text("#!/bin/sh\n")
+    wrapper.chmod(0o755)
+    monkeypatch.setattr("radar.qa.today.HERMES_AS_OWNER", wrapper)
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setattr("radar.qa.today.os.geteuid", lambda: 106)
+
+    _hermes(runner, monkeypatch).complete(key="k", system="s", user="u")
+    argv = seen["argv"]
+    assert "--source" not in argv
+    assert argv[:4] == ["sudo", "-n", str(wrapper), "/usr/bin/hermes"]
+    assert argv[4:7] == ["chat", "-Q", "--oneshot"]
+
+
 @pytest.mark.parametrize("outcome", ["exit", "timeout", "empty"])
 def test_hermes_that_cannot_answer_is_provider_down(monkeypatch, outcome):
     import subprocess

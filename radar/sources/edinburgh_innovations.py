@@ -38,8 +38,12 @@ from radar.sources.base import FetchContext, RawItem
 BASE = "https://www.edinburgh-innovations.ed.ac.uk"
 NEWS = f"{BASE}/news"
 
-CARD_SELECTORS = ('a[href*="/news/"]', ".news-card", "article")
-TITLE_SELECTORS = (".line-clamp-4", ".text-lg", "h3", "h2")
+# Nov 2026 restyle: stories are `article` elements (insights-widget /
+# recommended-card); the media links matching /news/ carry no title, so cards
+# must be the article container, not the anchor.
+CARD_SELECTORS = ("article", ".news-card", 'a[href*="/news/"]')
+TITLE_SELECTORS = (".insights-widget__title", ".recommended-card__title",
+                   ".line-clamp-4", ".text-lg", "h3", "h2")
 #: "20 Jul 2026". The date shares a container with a kicker ("News"), so it is
 #: pulled by pattern rather than by position.
 DATE = re.compile(r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b")
@@ -95,7 +99,8 @@ class EdinburghInnovationsAdapter:
         published = parse_date(match.group(1)) if match else None
 
         tags = [clean_text(t.text(strip=True))
-                for t in card.css(".text-2xs") if t.text(strip=True)]
+                for t in card.css(".insights-widget__tag, .recommended-card__tag, .text-2xs")
+                if t.text(strip=True)]
 
         return RawItem(
             source_key=self.key,

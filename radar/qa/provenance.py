@@ -158,6 +158,10 @@ def verify_source(db, url: str, *, http=None, now: datetime | None = None,
 def repair_plan(db) -> dict:
     """Preview only fabricated Innovate UK GtR citations, never real GtR records.
 
+    Covers `innovate_uk` and `ukri_gtr` rows: GtR's robots.txt now disallows
+    the crawler outright, so the project page cannot be proven reachable while
+    the official UKRI publication carrying the same award can.
+
     The permanent official publication links to current and historical workbooks.
     The fragment identifies the project and company to find in those files.
     All original source/external IDs and evidence values are retained.
@@ -165,7 +169,8 @@ def repair_plan(db) -> dict:
     changes = []
     for table in ('company_source', 'signal', 'observation'):
         rows = db.query(f'''SELECT rowid AS rid, company_id, source_url
-            FROM {table} WHERE source_key='innovate_uk' ORDER BY rowid''')
+            FROM {table} WHERE source_key IN ('innovate_uk', 'ukri_gtr')
+            ORDER BY rowid''')
         for row in rows:
             parsed = urlsplit(row['source_url'] or '')
             if parsed.hostname != 'gtr.ukri.org' or parsed.path != '/projects':

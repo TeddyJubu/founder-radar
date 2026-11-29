@@ -304,6 +304,43 @@ def check_edinburgh_innovations(items):
     assert any("Investment" in i.structured["tags"] for i in items)
 
 
+def test_edinburgh_innovations_parses_the_november_2026_cards():
+    """The Nov 2026 restyle moved stories into article containers; bare
+    /news/ anchors are media links with no title and must not be cards."""
+    html = """
+    <article class="insights-widget insights-widget--latest-hero">
+      <div class="insights-widget__media">
+        <a href="/news/mialgae-plant" class="insights-widget__media-link"
+           tabindex="-1" aria-hidden="true"><img src="x.jpg"/></a>
+      </div>
+      <div class="insights-widget__body">
+        <span class="insights-widget__topic">News</span>
+        <time class="insights-widget__date" datetime="2026-10-07">7 Oct 2026</time>
+        <h3 class="insights-widget__title">
+          <a href="/news/mialgae-plant" class="insights-widget__title-link">MiAlgae raises £2.5m investment</a>
+        </h3>
+        <div class="insights-widget__intro"><p>Spinout raises investment.</p></div>
+        <a href="/expertise/biotechnology" class="insights-widget__tag">Biotechnology</a>
+      </div>
+    </article>
+    <article class="recommended-card">
+      <a href="/news/converge-awards" class="recommended-card__media-link"
+         tabindex="-1" aria-hidden="true"><img src="y.jpg"/></a>
+      <time class="recommended-card__date" datetime="2026-10-05">5 Oct 2026</time>
+      <h3 class="recommended-card__title">
+        <a href="/news/converge-awards">Converge Awards 2026</a>
+      </h3>
+    </article>"""
+    items = edinburgh_innovations.ADAPTER.parse(html)
+    assert len(items) == 2
+    first = items[0]
+    assert first.title == "MiAlgae raises £2.5m investment"
+    assert first.published_at == date(2026, 10, 7)
+    assert first.source_url.endswith("/news/mialgae-plant")
+    assert first.external_id == "mialgae-plant"
+    assert "Biotechnology" in first.structured["tags"]
+
+
 def check_ucl_ventures(items):
     """The only Tier 2 HTML source with a machine-readable date."""
     assert all(i.structured["hq_city"] == "London" for i in items)

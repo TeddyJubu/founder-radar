@@ -20,7 +20,11 @@ SELECTORS = {
     # sheffield.ac.uk (Oct 2026) renders the body as Drupal's `field--node--body`;
     # the layout-builder block before it is kept for pages not yet migrated.
     'sheffield': ('main .field-node--body', 'main .block-field-blocknodenews-articlebody'),
-    'edinburgh_innovations': ('div[data-block="contentBlock"] div.prose',),
+    'edinburgh_innovations': ('main .content-block--body-copy .content-block-wysiwyg',
+                              'div[data-block="contentBlock"] div.prose'),
+    # fintechnorth.uk (Nov 2026) renders the whole story inside one article
+    # wrapper; the feed's `?p=` permalinks redirect there.
+    'fintech_north': ('article.article-news',),
     'uktn': ('div.js-post-content', 'article .entry-content', 'div.article-content', 'div.post-content'),
 }
 DEFAULT_SELECTORS = ('article .entry-content', 'div.article-content', 'div.post-content')

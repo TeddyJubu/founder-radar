@@ -70,6 +70,29 @@ def test_cambridge_collects_multiple_content_blocks_only():
     assert 'Company evidence' in text and 'Founder evidence' in text and 'Other companies' not in text
 
 
+def test_edinburgh_reads_the_november_2026_article_body():
+    from radar.sources._article import article_text
+    # Current edinburgh-innovations markup: body copy inside
+    # .content-block--body-copy .content-block-wysiwyg (Nov 2026 restyle).
+    html = ('<main><div class="content-block content-block--body-copy">'
+            '<div class="content-block-wysiwyg"><p>'
+            + ('Spinout funding evidence. ' * 25) + '</p></div></div></main>'
+            '<aside>' + ('Sidebar ' * 50) + '</aside>')
+    text = article_text(html, 'edinburgh_innovations')
+    assert 'Spinout funding evidence' in text and 'Sidebar' not in text
+
+
+def test_fintech_north_reads_its_article_wrapper():
+    from radar.sources._article import article_text
+    # Real fintechnorth.uk markup (Nov 2026): story inside article.article-news,
+    # which the generic wrappers never matched — every excerpt was withheld.
+    html = ('<article class="col-12 col-xl-8 article-news"><h1>FinTech round-up</h1>'
+            '<p>' + ('Regional fintech funding evidence. ' * 20) + '</p></article>'
+            '<aside>Related events</aside>')
+    text = article_text(html, 'fintech_north')
+    assert 'Regional fintech funding evidence' in text and 'Related events' not in text
+
+
 def test_redirect_to_private_host_is_never_requested():
     http=HTTP([response(status=302,headers={'location':'http://127.0.0.1/secret'})])
     got,fail=hydrate_articles([item()],FetchContext(http,{}),kind='news')

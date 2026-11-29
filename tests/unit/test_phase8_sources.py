@@ -103,7 +103,13 @@ def test_ukri_gtr_parses_committed_fixture():
     assert all(i.structured["grant_amount_gbp"] > 0 for i in items)
     # `fund.start` is epoch milliseconds, not a date string.
     assert any(i.published_at == date(2026, 6, 30) for i in items)
-    assert all(i.source_url.startswith("https://gtr.ukri.org/projects?ref=") for i in items)
+    # The citation is the official funded-projects publication plus the
+    # project/participant fragment — the GtR project page is robots-denied to
+    # the crawler, so it can never be a verifiable citation.
+    assert all(i.source_url.startswith(
+        "https://www.ukri.org/publications/innovate-uk-funded-projects-since-2004/#project=")
+        for i in items)
+    assert all(i.external_id in i.source_url for i in items)
 
 
 def test_ukri_gtr_detects_layout_change():
