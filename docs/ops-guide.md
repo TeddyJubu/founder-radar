@@ -198,7 +198,7 @@ The web review surface sits behind a Caddy reverse proxy with a two-factor
 login portal (caddy-security): the password below, plus a TOTP code. The
 portal forces authenticator enrollment on first login and manages it at
 `/auth/profile/` — add a second authenticator there rather than sharing the
-secret; the enrolled credentials live in `/etc/caddy/auth/users.json` on the
+secret; the enrolled credentials live in `/var/lib/caddy/authp/users.json` on the
 server. `https://hermes.<the review host>/` is a TLS alias for the same
 review UI (not the Hermes Agent control plane) and uses the same login —
 the session cookie is per-hostname, so each alias signs in once itself.

@@ -160,9 +160,13 @@ def test_two_factor_portal_is_pinned_and_provisioned():
     # dir belongs to the caddy user and is private.
     assert "RADAR_AUTHP_KEY" in installer
     assert "chmod 600 /etc/caddy/security.env" in installer
-    assert "chown caddy:caddy /etc/caddy/auth" in installer
-    assert "chmod 700 /etc/caddy/auth" in installer
+    # ProtectSystem=full mounts /etc read-only; the store lives under /var.
+    assert "chown caddy:caddy /var/lib/caddy/authp" in installer
+    assert "chmod 700 /var/lib/caddy/authp" in installer
     assert "/etc/caddy/security.env" in installer
+    # --environ dumps the auth env (incl. secrets) into the journal.
+    assert "caddy run --environ" not in installer
+    assert "caddy reload --environ" not in installer
 
 
 def test_hermes_host_is_tls_alias_to_review_ui():

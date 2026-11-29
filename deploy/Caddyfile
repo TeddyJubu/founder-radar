@@ -41,8 +41,10 @@
 # /opt/founder-radar/.env; install.sh rewrites it as the authcrunch import
 # form (bcrypt:COST:<hash>) plus a session signing key into
 # /etc/caddy/security.env (mode 600, not in this repo). The identity store
-# (users.json incl. the enrolled TOTP secret) lives at /etc/caddy/auth — it
-# is credential material owned by the caddy user, outside the web root.
+# (users.json incl. the enrolled TOTP secret) lives under
+# /var/lib/caddy/authp — credential material owned by the caddy user,
+# outside the web root and off /etc, which ProtectSystem=full mounts
+# read-only into the service.
 #
 # NOTE: no `cookie domain` directive — it must stay host-scoped. Both
 # hostnames share this site; setting the shared parent domain would leak the
@@ -51,7 +53,7 @@
 	security {
 		local identity store localdb {
 			realm local
-			path /etc/caddy/auth/users.json
+			path /var/lib/caddy/authp/users.json
 			user {$RADAR_WEB_USER} {
 				name "Founder Radar reviewer"
 				email {$RADAR_WEB_USER}@localdomain.local

@@ -593,10 +593,11 @@ https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" \
   } > /etc/caddy/security.env
   chmod 600 /etc/caddy/security.env
   # Identity store (users.json incl. the enrolled TOTP secret) — credential
-  # material owned by the caddy user, outside the web root.
-  mkdir -p /etc/caddy/auth
-  chown caddy:caddy /etc/caddy/auth
-  chmod 700 /etc/caddy/auth
+  # material owned by the caddy user, outside the web root. Under /var/lib
+  # because the unit's ProtectSystem=full mounts /etc read-only.
+  mkdir -p /var/lib/caddy/authp
+  chown caddy:caddy /var/lib/caddy/authp
+  chmod 700 /var/lib/caddy/authp
   install -m 644 "$HERE/Caddyfile" /etc/caddy/Caddyfile
   if [ -f "$HERE/hermes-webui.caddy" ]; then
     install -m 644 "$HERE/hermes-webui.caddy" /etc/caddy/hermes-webui.caddy
@@ -622,8 +623,10 @@ https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" \
     printf 'EnvironmentFile=-%s\n' "$HERMES_ENV_FILE"
     printf 'EnvironmentFile=%s\n' "/etc/caddy/security.env"
     # Run the pinned caddy-security build, not the deb's /usr/bin/caddy.
+    # Deliberately no --environ: it prints the process env — including the
+    # auth portal password hash and session key — into the journal.
     printf 'ExecStart=\n'
-    printf 'ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile\n'
+    printf 'ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile\n'
     printf 'ExecReload=\n'
     printf 'ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --force\n'
   } > /etc/systemd/system/caddy.service.d/override.conf
