@@ -1752,8 +1752,24 @@ def _db_file(conn: sqlite3.Connection) -> str:
     return row[2] if row else ""
 
 
+def codex_auth_response(action: str) -> tuple[int, dict]:
+    from radar.admin.codex_auth import get_manager
+
+    if action not in {"status", "connect", "check", "test", "cancel"}:
+        return 404, {"error": "not found"}
+    try:
+        return 200, getattr(get_manager(), action)()
+    except Exception as exc:
+        log.warning("Codex connection request failed (%s)", type(exc).__name__)
+        return 500, {"error": "Could not update the Codex connection. Try again."}
+
+
 def admin_get(conn: sqlite3.Connection, path: str) -> tuple[int, dict]:
     """GET /api/admin/* → (status, JSON body)."""
+    if path == "/api/admin/codex":
+        return codex_auth_response("status")
+    if path.startswith("/api/admin/codex/"):
+        return 404, {"error": "not found"}
     from radar.admin import prompts, settings
     from radar.admin.flow import build_flow
 
@@ -1799,6 +1815,10 @@ def admin_get(conn: sqlite3.Connection, path: str) -> tuple[int, dict]:
 
 def admin_post(conn: sqlite3.Connection, path: str, body: dict) -> tuple[int, dict]:
     """POST /api/admin/* → (status, JSON body). The caller holds the write lock."""
+    if path.startswith("/api/admin/codex/"):
+        if body:
+            return 400, {"error": "Codex connection actions do not accept arguments"}
+        return codex_auth_response(path.removeprefix("/api/admin/codex/"))
     from radar.admin import prompts, settings
 
     note = body.get("note") if isinstance(body.get("note"), str) else None
@@ -2000,8 +2020,27 @@ def make_handler(conn: sqlite3.Connection):
             self.end_headers()
             self.wfile.write(body)
 
+        def _viewer(self) -> dict:
+            """Who is looking, from the claims the auth proxy injected.
+
+            caddy-security sets X-Token-* only after a policy admits the
+            request and strips client-supplied copies, so the headers are
+            trustworthy here. A request with no claims at all came straight
+            to the loopback port (tests, curl, local dev) — that path has
+            always had full access, so it reports admin rather than member.
+            """
+            roles = (self.headers.get("X-Token-User-Roles") or "").split()
+            admin = not roles or "authp/admin" in roles or "admin" in roles
+            return {
+                "role": "admin" if admin else "member",
+                "name": self.headers.get("X-Token-User-Name") or "",
+                "email": self.headers.get("X-Token-User-Email") or "",
+            }
+
         def do_GET(self) -> None:          # noqa: N802 - stdlib naming
-            if urlsplit(self.path).path in ("/", "/index.html"):
+            if self.path == "/api/me":
+                self._json(200, self._viewer())
+            elif urlsplit(self.path).path in ("/", "/index.html"):
                 self._send(200, (HERE / "index.html").read_bytes(),
                            "text/html; charset=utf-8")
             elif self.path in ("/onboarding", "/onboarding.html"):

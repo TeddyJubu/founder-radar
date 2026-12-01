@@ -732,6 +732,8 @@ button.no  { color: var(--red); }
 .fund-filter { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-control);
   background: var(--fill); color: var(--label); font-size: var(--footnote); }
 .fund-filter a { color: inherit; }
+.readonly-note { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-control);
+  background: var(--fill); color: var(--label-2); font-size: var(--footnote); }
 </style>
 </head>
 <body>
@@ -755,6 +757,9 @@ button.no  { color: var(--red); }
   <div class="fund-filter" id="fund-filter" data-testid="fund-filter" hidden>
     <span id="fund-filter-text"></span> · <a href="/?fund=all" data-testid="fund-filter-all">Show all funds</a>
   </div>
+  <div class="readonly-note" id="readonly-note" data-testid="readonly-note" hidden>
+    Signed in as a member — you can see everything but only an admin can record decisions.
+  </div>
 
   <main id="main" data-testid="today-main" aria-live="polite"></main>
 
@@ -765,6 +770,7 @@ button.no  { color: var(--red); }
       <button class="no" data-v="not for me" data-testid="verdict-not-for-me">Not for me<span class="kbd">3</span></button>
     </div>
     <div class="hint" data-testid="shortcut-hint">1 · 2 · 3 to decide &nbsp;·&nbsp; ← → to move &nbsp;·&nbsp; ⌘Z to undo</div>
+    <div class="hint" id="readonly-hint" data-testid="readonly-hint" hidden>Read only — ← → to move between companies</div>
   </footer>
 </div>
 <div class="toast" id="toast" data-testid="toast" role="status"></div>
@@ -772,6 +778,23 @@ button.no  { color: var(--red); }
 <script>
 const $ = (s) => document.querySelector(s);
 let data = null, i = 0, history = [], sessionReviewed = new Set(), reviewedAtTotals = 0;
+// Members get the same pages but the proxy refuses their writes. The flag
+// below is the polite version of that refusal: buttons hidden, keys inert.
+// The proxy's 403 remains the actual enforcement.
+let readOnly = false;
+async function loadMe() {
+  try {
+    const me = await (await fetch("/api/me", {cache: "no-store"})).json();
+    if (me?.role === "member") {
+      readOnly = true;
+      document.body.classList.add("readonly");
+      $("#readonly-note").hidden = false;
+      $("#readonly-hint").hidden = false;
+      $(".actions").hidden = true;
+      $("#footer .hint[data-testid=\"shortcut-hint\"]").hidden = true;
+    }
+  } catch { /* no role endpoint — stay writable; the proxy still enforces */ }
+}
 // One server round-trip at a time (decide, undo, review again). While one is
 // pending, navigation, a second decision and the background refresh are all
 // ignored: each of them moves `i` or replaces `data`, which is exactly what a
@@ -1480,6 +1503,7 @@ async function postJson(url, payload) {
 }
 
 async function decide(verdict) {
+  if (readOnly) return toast("Read only — ask an admin to record that decision");
   if (busy) return;
   // Everything below is bound to this card and this queue, not to whatever
   // `i` and `data` hold when the response comes back.
@@ -1539,6 +1563,7 @@ const UNDO_REFUSED = {
 // to the Sheet, so the card only comes back, and "Undone" is only said, once
 // the server confirms the stored verdict and today's review marker are restored.
 async function undo() {
+  if (readOnly) return toast("Read only — ask an admin to undo that");
   if (busy) return;
   const last = history[history.length - 1];
   if (!last) { toast("Nothing to undo"); return; }
@@ -1670,6 +1695,7 @@ async function loadToday() {
 }
 
 async function reviewAgain() {
+  if (readOnly) return toast("Read only — ask an admin to restart the review");
   if (busy) return;
   setBusy(true);
   try {
@@ -1685,6 +1711,7 @@ async function reviewAgain() {
   }
 }
 
+loadMe();
 loadToday();
 
 // The daily run rewrites the score table in place, so a page left open would

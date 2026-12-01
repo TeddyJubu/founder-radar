@@ -58,13 +58,17 @@
 				name "Founder Radar reviewer"
 				email {$RADAR_WEB_USER}@localdomain.local
 				password "{$RADAR_AUTHP_PASS}" overwrite
-				roles authp/user
+				roles authp/user authp/admin
 			}
 		}
 		authentication portal radar_portal {
 			crypto default token lifetime 28800
 			crypto key sign-verify {$RADAR_AUTHP_KEY}
 			enable identity store localdb
+			# Unlocks the Security Manager app (/auth/operator/) for users with
+			# the reserved authp/admin role — that is how member accounts get
+			# created without redeploying.
+			enable admin api
 			ui {
 				links {
 					"Today" "/" icon "las la-star"
@@ -75,11 +79,34 @@
 				match realm local
 				require mfa
 			}
+			# The Caddyfile `roles` list only applies when a user is first
+			# added to users.json; this makes the env-configured account's
+			# admin role survive later store edits and redeploys.
+			transform user {
+				match realm local
+				exact match email {$RADAR_WEB_USER}@localdomain.local
+				action add role authp/admin
+			}
 		}
-		authorization policy radar_policy {
+		# Anyone signed in may read; only authp/admin may send a request that
+		# changes state. Member accounts are ordinary authp/user logins (plus a
+		# cosmetic authp/member tag) created in Security Manager — they reach
+		# the pages and JSON reads but every POST/PUT/PATCH/DELETE is refused
+		# here at the proxy, before it can touch the app.
+		authorization policy radar_read_policy {
 			set auth url /auth/
 			crypto key verify {$RADAR_AUTHP_KEY}
-			allow roles authp/user
+			# X-Token-* identity headers reach the app only after this policy
+			# admits the request; caddy-security clears them pre-auth on every
+			# path, so a member cannot forge admin by sending them.
+			inject headers with claims
+			allow roles authp/user authp/admin
+		}
+		authorization policy radar_write_policy {
+			set auth url /auth/
+			crypto key verify {$RADAR_AUTHP_KEY}
+			inject headers with claims
+			allow roles authp/admin
 		}
 	}
 }
@@ -112,8 +139,24 @@
 	route @portal {
 		authenticate with radar_portal at /auth
 	}
+
+	# Writes (verdicts, undo, review-again, every /api/admin/* change) are
+	# POSTs; the app answers GET/HEAD only for reads. Members get the same
+	# pages but this route rejects their writes with the portal's 403.
+	@writes method POST PUT PATCH DELETE
+	route @writes {
+		authorize with radar_write_policy
+		reverse_proxy 127.0.0.1:8787
+		header {
+			Cache-Control "no-store"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			-Server
+		}
+	}
 	route {
-		authorize with radar_policy
+		authorize with radar_read_policy
 		reverse_proxy 127.0.0.1:8787
 
 		# The review queue is per-morning and the verdict write must never be

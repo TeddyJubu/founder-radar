@@ -135,6 +135,21 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .b-edited { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); font-weight: 600; }
 .tag-changed { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); font-weight: 600; }
 
+/* Signed-in member: every panel control that could POST is visibly and
+   functionally off; controls that only re-read state keep .ro-ok. The
+   proxy's 403 on writes remains the enforcement underneath this. */
+body.readonly .panel :is(button, select) {
+  opacity: .45; pointer-events: none;
+}
+/* Text fields stay readable — scrolling through a prompt or a fund rule is
+   still "seeing"; the disabled Save/Post controls are what change state. */
+body.readonly .panel :is(button, select).ro-ok {
+  opacity: 1; pointer-events: auto;
+}
+body.readonly .panel :is(input, textarea) {
+  background: var(--bg-2); color: var(--label-2);
+}
+
 .status { font-weight: 600; white-space: nowrap; }
 .st-ok { color: var(--green); }
 .st-fail { color: var(--red); }
@@ -308,6 +323,16 @@ td .empty { padding: var(--s4) 0; }
 .setting-default { color: var(--label-2); font-size: var(--footnote); margin-top: 6px; overflow-wrap: anywhere; }
 .row-error { grid-column: 1 / -1; margin: 0; color: var(--red); font-size: var(--footnote); font-weight: 600; }
 
+.codex-card {
+  background: var(--bg-3); border-radius: var(--r-card); box-shadow: var(--lift);
+  padding: var(--s4) var(--s5); margin-bottom: var(--s5); min-width: 0;
+}
+.codex-card .section-title { margin-top: 0; }
+.codex-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s2); }
+.codex-code { font-family: var(--mono); font-size: var(--title2); letter-spacing: .14em; font-weight: 700; overflow-wrap: anywhere; }
+.p-warn { background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); }
+.codex-actions { margin-top: var(--s3); }
+
 .switch {
   display: inline-flex; align-items: center; gap: 10px; min-height: 40px;
   border: 0; background: none; padding: 0; cursor: pointer;
@@ -418,6 +443,8 @@ td .empty { padding: var(--s4) 0; }
     </nav>
   </header>
 
+  <p class="msg" id="readonly-note" data-testid="readonly-note" hidden></p>
+
   <div class="tabs" role="tablist" aria-label="Control room sections" id="tablist">
     <button type="button" role="tab" class="tab" id="tab-flow" aria-controls="panel-flow" data-tab="flow" data-testid="tab-flow" aria-selected="false" tabindex="-1">Flow</button>
     <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings" data-testid="tab-settings" aria-selected="false" tabindex="-1">Settings</button>
@@ -459,6 +486,32 @@ td .empty { padding: var(--s4) 0; }
       <div class="rotation-grid" id="rotation-grid"></div>
       <button type="button" class="btn btn-secondary" id="rotation-save" data-testid="rotation-save">Save rotation</button>
       <p class="msg" id="focus-msg" role="status" hidden></p>
+    </section>
+
+    <section class="codex-card" id="codex-card" data-testid="codex-card" aria-labelledby="codex-title">
+      <h2 class="section-title" id="codex-title">AI connection</h2>
+      <p class="lede-sm">Connect signs in both the pipeline and Telegram AI using this same button, verifies both connections, then automatically switches extraction and Today QA to Codex. Already signed-in accounts are reused. Separate service identities may need two OpenAI approvals, shown here one at a time; credentials are never copied between them. If sign-in or verification fails, your current providers stay unchanged. Connecting does not start a scan or stop Hermes, and does not start the Telegram bot. Test connection verifies both saved sign-ins; verification uses a small amount of plan usage.</p>
+      <div class="codex-status">
+        <span class="pill p-off" id="codex-status" data-testid="codex-status">—</span>
+        <span class="cell-sub" id="codex-test-result" data-testid="codex-test-result"></span>
+      </div>
+      <p class="cell-sub" id="codex-message" data-testid="codex-message">Status has not been checked yet.</p>
+      <p class="cell-sub" id="codex-providers" data-testid="codex-providers"></p>
+      <p class="cell-sub" id="codex-connections" data-testid="codex-connections"></p>
+      <p class="cell-sub" id="codex-paused" data-testid="codex-paused" hidden>Status updates paused — press Refresh status to keep checking.</p>
+      <div id="codex-device" data-testid="codex-device" hidden>
+        <p>Open the Codex sign-in page and type in this code:</p>
+        <p><a id="codex-link" data-testid="codex-link" href="#" target="_blank" rel="noopener noreferrer"></a></p>
+        <p><code class="codex-code" id="codex-code" data-testid="codex-code"></code></p>
+        <p class="cell-sub">This code expires in <span id="codex-countdown" data-testid="codex-countdown">—</span>.</p>
+      </div>
+      <div class="btn-row codex-actions">
+        <button type="button" class="btn" id="codex-connect" data-testid="codex-connect">Connect</button>
+        <button type="button" class="btn btn-secondary" id="codex-refresh" data-testid="codex-refresh">Refresh status</button>
+        <button type="button" class="btn btn-secondary" id="codex-test" data-testid="codex-test">Test connection</button>
+        <button type="button" class="btn btn-danger" id="codex-cancel" data-testid="codex-cancel" hidden>Cancel sign-in</button>
+      </div>
+      <p class="msg err" id="codex-error" role="alert" hidden data-testid="codex-error"></p>
     </section>
 
     <h2 class="section-title">Settings</h2>
@@ -569,8 +622,8 @@ td .empty { padding: var(--s4) 0; }
           <div class="btn-row">
             <button type="button" class="btn" id="prompt-save" data-testid="prompt-save" disabled>Save</button>
             <button type="button" class="btn btn-danger" id="prompt-reset" data-testid="prompt-reset">Reset to default</button>
-            <button type="button" class="btn btn-secondary" id="prompt-preview-btn" data-testid="prompt-preview">Preview</button>
-            <button type="button" class="btn btn-secondary" id="prompt-default-btn" data-testid="prompt-show-default" aria-expanded="false" aria-controls="prompt-default-wrap">Show default</button>
+            <button type="button" class="btn btn-secondary ro-ok" id="prompt-preview-btn" data-testid="prompt-preview">Preview</button>
+            <button type="button" class="btn btn-secondary ro-ok" id="prompt-default-btn" data-testid="prompt-show-default" aria-expanded="false" aria-controls="prompt-default-wrap">Show default</button>
           </div>
 
           <div id="prompt-default-wrap" hidden>
@@ -597,7 +650,7 @@ td .empty { padding: var(--s4) 0; }
     <p class="lede-sm">Nightly database snapshots and recent code on this server. Restoring a database does not change the code. Running an older commit does not change the database.</p>
     <p class="lede-sm">After a database restore the Google Sheet is <strong>not</strong> synced. A sync would copy Sheet edits back into the database and undo the restored decisions.</p>
     <div class="toolbar">
-      <button type="button" class="btn" id="backups-refresh" data-testid="backups-refresh">Refresh</button>
+      <button type="button" class="btn ro-ok" id="backups-refresh" data-testid="backups-refresh">Refresh</button>
       <button type="button" class="btn" id="backups-release" data-testid="backups-release" hidden>Return to latest</button>
       <p class="msg toolbar-msg" id="backups-msg" role="status" hidden></p>
     </div>
@@ -627,7 +680,7 @@ td .empty { padding: var(--s4) 0; }
     <p class="lede-sm">Every change, newest first. Nothing is removed, so you can always see what was done and when.</p>
     <div class="toolbar">
       <div class="meta"></div>
-      <button type="button" class="btn btn-secondary" id="changes-refresh" data-testid="changes-refresh">Refresh</button>
+      <button type="button" class="btn btn-secondary ro-ok" id="changes-refresh" data-testid="changes-refresh">Refresh</button>
     </div>
     <p class="msg" id="changes-msg" role="status" hidden></p>
     <div class="table-wrap">
@@ -728,9 +781,16 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
   }
   ApiError.prototype = Object.create(Error.prototype);
 
+  // Members see this whole page but the proxy refuses their writes; this is
+  // the polite version of that refusal. The proxy's 403 is the enforcement.
+  var READ_ONLY = false;
+
   /** fetch wrapper. Writes always send the JSON content type and a JSON body. */
   async function api(path, opts) {
     var method = (opts && opts.method) || 'GET';
+    if (method !== 'GET' && READ_ONLY) {
+      throw new ApiError('Read-only member access — sign in as an admin to change this.', 403, {});
+    }
     var init = { method: method, headers: {}, cache: 'no-store' };
     if (method !== 'GET') {
       init.headers['Content-Type'] = 'application/json';
@@ -769,8 +829,9 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
       tab.tabIndex = on ? 0 : -1;
       $('panel-' + t).hidden = !on;
     });
+    if (name !== 'settings') codexStop();
     if (name === 'flow') loadFlow();
-    else if (name === 'settings') loadSettings(false);
+    else if (name === 'settings') { loadSettings(false); codexEnter(); }
     else if (name === 'prompts') activatePrompts();
     else if (name === 'backups') loadBackups();
     else if (name === 'changes') loadChanges();
@@ -1108,6 +1169,155 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     } else {
       notify(msg, e.message, 'err');
     }
+  }
+
+  var CODEX_POLL_MS = 2000;
+  var CODEX_POLL_MAX = 1050;
+  var CODEX_DEVICE_URL = 'https://auth.openai.com/codex/device';
+  var CODEX_BUSY = { starting: 1, pending: 1, checking: 1, testing: 1 };
+  var codexTimer = null;
+  var codexTicker = null;
+  var codexInFlight = false;
+  var codexPosting = false;
+  var codexPolls = 0;
+  var codexExpiresAt = null;
+  var codexGen = 0;
+
+  function codexEnter() {
+    codexPolls = 0;
+    codexGen++;
+    loadCodex();
+  }
+
+  function codexStop() {
+    if (codexTimer) { clearTimeout(codexTimer); codexTimer = null; }
+    if (codexTicker) { clearInterval(codexTicker); codexTicker = null; }
+    codexInFlight = false;
+    codexGen++;
+  }
+
+  async function loadCodex() {
+    if (state.tab !== 'settings' || codexInFlight || codexPosting) return;
+    codexInFlight = true;
+    var gen = codexGen;
+    try {
+      var d = await api('/api/admin/codex');
+      if (gen !== codexGen || state.tab !== 'settings') return;
+      renderCodex(d);
+    } catch (e) {
+      if (gen === codexGen && state.tab === 'settings') codexFail(e);
+    } finally {
+      codexInFlight = false;
+    }
+  }
+
+  function codexFail(e) {
+    var err = $('codex-error');
+    err.textContent = e.message;
+    err.hidden = false;
+  }
+
+  function setCodexButtonsDisabled(on) {
+    ['codex-connect', 'codex-refresh', 'codex-test', 'codex-cancel'].forEach(function (id) {
+      $(id).disabled = on;
+    });
+  }
+
+  async function codexPost(path) {
+    if (codexPosting) return;
+    codexPosting = true;
+    codexGen++;
+    if (codexTimer) { clearTimeout(codexTimer); codexTimer = null; }
+    var err = $('codex-error');
+    err.hidden = true;
+    err.textContent = '';
+    setCodexButtonsDisabled(true);
+    try {
+      var d = await api(path, { method: 'POST', body: {} });
+      codexPolls = 0;
+      renderCodex(d);
+    } catch (e) {
+      if (state.codex) renderCodex(state.codex);
+      else setCodexButtonsDisabled(false);
+      codexFail(e);
+    } finally {
+      codexPosting = false;
+    }
+  }
+
+  function codexCountdown() {
+    if (codexTicker) { clearInterval(codexTicker); codexTicker = null; }
+    var tick = function () {
+      var el = $('codex-countdown');
+      if (!codexExpiresAt) { el.textContent = '—'; return; }
+      var left = Math.round(codexExpiresAt - Date.now() / 1000);
+      el.textContent = left > 0 ? fmtDuration(left) : 'expired — start again';
+    };
+    tick();
+    codexTicker = setInterval(tick, 1000);
+  }
+
+  function renderCodex(d) {
+    state.codex = d;
+    var err = $('codex-error');
+    err.hidden = true;
+    err.textContent = '';
+    var status = String(d.status || 'error');
+    var pill = $('codex-status');
+    var connections = d.connections;
+    var bothConnected = !connections || (connections.pipeline.status === 'connected' && connections.telegram.status === 'connected');
+    var active = d.activation === 'active' && bothConnected && (status === 'connected' || status === 'disconnected');
+    pill.textContent = active ? 'Active' : cap(status);
+    pill.className = 'pill ' + (status === 'connected' || active ? 'p-det'
+      : (status === 'error' || status === 'expired' || status === 'unavailable') ? 'p-warn'
+      : CODEX_BUSY[status] ? 'p-net' : 'p-off');
+    $('codex-message').textContent = d.message || '';
+    var providers = d.providers || {};
+    $('codex-providers').textContent = 'AI steps run on: extraction — ' +
+      (providers.extraction || '—') + ' · Today QA — ' + (providers.qa || '—');
+    $('codex-connections').textContent = connections ?
+      'Pipeline — ' + cap(connections.pipeline.status) + ' · Telegram AI — ' + cap(connections.telegram.status) : '';
+    var t = String(d.connection_test || 'untested');
+    $('codex-test-result').textContent = t === 'untested' ? '' : 'Connection test: ' + cap(t);
+
+    if (codexTicker) { clearInterval(codexTicker); codexTicker = null; }
+    codexExpiresAt = null;
+    var device = $('codex-device');
+    var link = $('codex-link');
+    var codeEl = $('codex-code');
+    var showDevice = status === 'pending' && !!d.user_code && d.verification_uri === CODEX_DEVICE_URL;
+    device.hidden = !showDevice;
+    if (showDevice) {
+      link.href = d.verification_uri;
+      link.textContent = d.verification_uri;
+      codeEl.textContent = d.user_code;
+      codexExpiresAt = Number(d.expires_at) || null;
+      codexCountdown();
+    } else {
+      link.removeAttribute('href');
+      link.textContent = '';
+      codeEl.textContent = '';
+      $('codex-countdown').textContent = '—';
+    }
+
+    var busy = !!CODEX_BUSY[status];
+    var unavailable = status === 'unavailable';
+    var connect = $('codex-connect');
+    connect.textContent = status === 'connected' ? 'Reconnect' : 'Connect';
+    connect.disabled = busy || unavailable;
+    $('codex-refresh').disabled = status === 'checking' || unavailable;
+    $('codex-test').disabled = status !== 'connected' || unavailable;
+    var cancel = $('codex-cancel');
+    cancel.hidden = !(status === 'pending' || status === 'starting');
+    cancel.disabled = false;
+
+    if (codexTimer) { clearTimeout(codexTimer); codexTimer = null; }
+    var stillGoing = busy || t === 'running';
+    if (state.tab === 'settings' && stillGoing && codexPolls < CODEX_POLL_MAX) {
+      codexPolls++;
+      codexTimer = setTimeout(loadCodex, CODEX_POLL_MS);
+    }
+    $('codex-paused').hidden = !(stillGoing && codexPolls >= CODEX_POLL_MAX);
   }
 
   var ROBOTS_OVERRIDE_CONFIRM =
@@ -1452,7 +1662,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     var list = state.prompts || [];
     $('prompt-list').innerHTML = list.map(function (p) {
       var edited = p.source === 'override';
-      return '<li><button type="button" class="prompt-item" data-action="pick" data-key="' + esc(p.key) +
+      return '<li><button type="button" class="prompt-item ro-ok" data-action="pick" data-key="' + esc(p.key) +
         '" data-testid="prompt-item-' + esc(p.key) + '" aria-current="' + (p.key === state.promptKey ? 'true' : 'false') + '">' +
         '<span class="pi-main"><span class="pi-label">' + esc(p.label || p.key) + '</span>' +
         '<span class="pi-meta">' + esc(p.stage || '') + ' · ' + esc(p.version || '—') + '</span></span>' +
@@ -1824,7 +2034,22 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
   $('prompt-preview-btn').addEventListener('click', previewPrompt);
   $('prompt-default-btn').addEventListener('click', toggleDefault);
   $('changes-refresh').addEventListener('click', loadChanges);
+  $('codex-connect').addEventListener('click', function () { codexPost('/api/admin/codex/connect'); });
+  $('codex-refresh').addEventListener('click', function () { codexPost('/api/admin/codex/check'); });
+  $('codex-test').addEventListener('click', function () { codexPost('/api/admin/codex/test'); });
+  $('codex-cancel').addEventListener('click', function () { codexPost('/api/admin/codex/cancel'); });
+  window.addEventListener('pagehide', codexStop);
   window.addEventListener('hashchange', function () { activate(tabFromHash()); });
+
+  api('/api/me').then(function (me) {
+    if (!me || me.role !== 'member') return;
+    READ_ONLY = true;
+    document.body.classList.add('readonly');
+    var note = $('readonly-note');
+    note.textContent = 'Signed in as a member' + (me.name ? ' (' + me.name + ')' : '') +
+      ' — you can see everything here, but only an admin can change it.';
+    note.hidden = false;
+  }).catch(function () { /* no role endpoint — the proxy still enforces */ });
 
   var start = tabFromHash();
   if (location.hash !== '#' + start) history.replaceState(null, '', '#' + start);

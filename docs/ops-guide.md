@@ -41,6 +41,188 @@ BLOCKs or when Today QA cannot use Hermes while reviewable scores exist.
 
 ---
 
+## Optional Codex backend (local implementation; production cutover pending)
+
+Hermes remains the default. The application can independently select Codex for
+extraction with `LLM_PROVIDER=codex` and for card/publish QA with
+`RADAR_AGENT_PROVIDER=codex`. Deterministic eligibility, scores, provenance checks,
+and stored decisions are unchanged. Codex QA failures withhold unchecked cards;
+they do not approve them. Cached model reviews retain their actual provider.
+
+The shared runner uses non-interactive `codex exec`, a fresh temporary working
+directory, read-only sandboxing, no approvals, ephemeral sessions, and final-message
+files. Extraction additionally requests schema-constrained JSON. It filters the
+child environment and does not load user configuration or borrow Hermes auth.
+These flags must be smoke-tested against the pinned CLI release before enabling
+Codex in production. Schema-constrained output is not a security boundary.
+
+### Connect from the Control Room
+
+The Settings tab includes an **AI connection** card. The feature is opt-in:
+set `RADAR_CODEX_AUTH_ENABLED=1` on the web service together with the explicit
+service-readable `CODEX_BIN` and private `CODEX_HOME`. It refuses to operate as
+root. Use the existing authenticated, MFA-protected Control Room; never expose
+the loopback app port publicly.
+
+The existing **Connect Codex** button now manages both the pipeline (`radar`)
+and Telegram AI (`radarconversation`); there is no separate Telegram sign-in
+button. It reuses saved sign-ins, shows any required OpenAI device approvals
+one at a time, and verifies both accounts with tiny tool-free JSON responses.
+Finish authorization on OpenAI's site, not by entering a password in Radar.
+Separate identities may require two approvals; credentials are never copied
+between homes. Each device code expires after at most 15 minutes.
+**Refresh status** checks saved sign-ins without logging in or activating a
+provider; **Test connection** verifies both and may consume a small amount of
+plan usage. Stored login status alone does not prove refresh/inference works.
+
+The browser never receives access/refresh tokens or raw CLI logs. Login and test
+actions use same-origin JSON POST requests; status polling does not start a login
+or run inference. Only one operation runs at a time in the web process; device
+logins also use a lock between cooperating UI managers. Do not run an independent
+terminal login against the same Codex home concurrently.
+
+**Connect verifies both identities before activating Codex automatically.**
+Only successful pipeline and Telegram AI probes allow the one atomic provider
+selection for extraction and QA. Test connection follows the same joint gate.
+Failure or cancellation leaves the previous selection unchanged; persistence
+failure is reported separately. If a saved sign-in fails verification, clicking
+Connect again renews that account instead of looping forever on a stale login.
+
+The VPS web service uses `RADAR_CODEX_CONVERSATION_AUTH_SOCKET` and
+`RADAR_CODEX_CONVERSATION_AUTH_UID` to reach
+`founder-radar-codex-auth-control.service`. This root-owned immutable helper
+runs unprivileged as `radarconversation`, accepts only the web service's kernel
+peer UID, and supports only status/connect/check/test/cancel. It has no generic
+prompt, command, path or environment arguments. Its private socket is under
+`/run/founder-radar-codex-auth`; its namespace denies Radar data, broker state,
+Radar's Codex home and bot configuration. The web process never reads the
+inference credentials. Starting this auth-only helper does not arm or start
+any Telegram/broker/conversation runtime. Do not run the earlier manual
+`founder-radar-conversation-login` flow alongside UI authentication.
+
+The selection is one atomically replaced, private `providers.json` file in
+`CODEX_HOME` (optionally overridden by `RADAR_PROVIDER_STATE`), read by the web
+process, CLI, and scheduled jobs. It overrides provider environment defaults and
+survives restarts. Both adapters must be deployed before enabling this control.
+No scan is started by connecting, and an already-running extraction client keeps
+its current provider. Telegram routing and the Hermes gateway are not changed.
+For operator rollback, preserve the selection file under a separate backup name
+and remove it from the active path, then verify that environment defaults select
+Hermes; do not delete authentication material.
+
+**Cutover prerequisites:**
+
+1. Audit the live services and bot polling ownership directly on this VPS. This
+   workspace is already on `srv1821489`; SSH to the same server is unnecessary.
+   The initial audit found the scan and web services owned by `radar`, an active
+   Hermes gateway owned by `aryan`, and Codex CLI 0.172.0 authenticated as root.
+   Root's existing login is not a verified service-account authentication setup.
+2. Install a reviewed pinned Codex CLI in root-owned paths; set an absolute
+   `CODEX_BIN`. Authenticate as the service identity using the dedicated
+   `CODEX_HOME=/var/lib/founder-radar-codex` (mode `0700`). Never copy Hermes
+   credentials. The runner requires CODEX_HOME sign-in, not API-key environment
+   authentication. Deployment preflight validates paths, not login or quota.
+3. Extraction requests a tool-restricted runner: shell/exec, browser/computer,
+   image, plugin/app, hook, multi-agent, and search tool entrypoints are disabled
+   per invocation. This was checked against 0.172.0 flags and source, but still
+   needs authenticated live verification; it is not OS confinement. Card QA
+   disables the same local tool entrypoints but enables native live web search;
+   publish QA uses only its supplied snapshot and has no tools. Keep the CLI
+   release pinned and recheck tool availability after upgrades. Read-only
+   sandboxing alone does not confine reads, so unrestricted shell access must
+   not be re-enabled for these adapters.
+4. Test unattended execution, source verification, failure withholding, and usage
+   limits; compare bounded samples without sending duplicate digests.
+5. Switch provider settings only after these checks. Existing Hermes settings and
+   services remain available for rollback. No production cutover has been verified.
+
+The optional `founder-radar-telegram-gateway.service` runs
+`python -m radar.notify.telegram_gateway`. Installation does not enable it. It
+requires `/etc/founder-radar/telegram-gateway.enabled` plus explicit manual start.
+Configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS`, and `TELEGRAM_CHAT_ID`;
+`TELEGRAM_ALLOWED_CHATS` can override the default chat restriction. Stop the old
+poller before starting a replacement for the same bot; obtain approval before
+disabling Hermes services. Never run both pollers concurrently.
+
+The replacement handles commands and a bounded set of natural-language intents,
+not general conversation or Hermes/Hermex session memory. `/keep <company>`,
+`/reject <company>`, and `/unsure <company>` execute real CLI decisions. Searches
+land on Today. Unknown questions receive help rather than unrestricted shell
+access. Poll offsets are persisted, but a crash between a CLI action and saving
+the offset can replay an action; delivery is not exactly-once. The future of the
+Hermex conversational interface still needs a product decision.
+
+With `RADAR_AGENT_PROVIDER=codex`, outgoing digests use the direct Telegram Bot API
+rather than invoking Hermes. For rollback, restore the previous provider settings,
+stop the standalone poller, and only then resume the original bot poller. Check
+`founder-radar doctor` and QA status before the next publish.
+
+A hardened `deploy/founder-radar-action-broker.service` template is prepared for
+the local action broker (`python -m radar.notify.action_broker`): a
+peer-UID-authenticated Unix socket that executes typed owner actions
+(today/status/week/fund/search/why/decide/focus/rotation) through the real CLI,
+plus deterministic help and Sheet-link replies, with durable at-most-once
+journalling under a private `0700` subdirectory of `/var/lib/founder-radar-broker`.
+It is installed but disabled, inactive and unarmed following operator-approved
+provisioning on 2026-11-30. It is double-gated by `ConditionPathExists` on an
+explicit arming file plus an identity config, holds a single-instance lock
+before any stale socket cleanup, and decisions/searches stay disabled unless
+`--allow-mutations` is set and the owner's own message text matches. The
+root-owned launcher `/usr/local/bin/founder-radar-action-broker` loads the
+versioned reviewed package, not the older production checkout. No broker
+actions have been enabled by this provisioning step.
+
+A matching `deploy/founder-radar-telegram-bridge.service` template is prepared
+for the restricted bridge profile (`CODEX_TELEGRAM_PROFILE=founder-radar` in
+`integrations/codex-telegram/plugin`): its own unprivileged OS identity, a
+minimal long-poll transport that replies in plain text to the chat from the
+actual update only, explicit owner commands routed solely through the broker
+socket, and `/chat` served by a separate conversation-only service.
+`radar/notify/conversation_client.py` receives no inherited environment or
+Codex home: it forwards only bounded text over a peer-UID-authenticated socket.
+`radar/notify/conversation_service.py` runs as `radarconversation`, distinct
+from both `radarbridge` and `radar`, and invokes `conversation_sidecar.py` with
+`CodexRunner.run(..., allow_tools=False)`. Its own private Codex home is
+`/var/lib/founder-radar-conversation/codex`; do not sign the bridge user in or
+reuse Radar's authentication. This supersedes the earlier per-bridge sidecar
+setup. The restricted runtime rejects the old
+`RADAR_CONVERSATION_CODEX_HOME` setting; configure the client script using
+`RADAR_CONVERSATION_SIDECAR`, plus `RADAR_CONVERSATION_SOCKET` and
+`RADAR_CONVERSATION_UID` instead.
+
+The separate `deploy/founder-radar-conversation.service` template denies access
+to Radar's app/data, broker state, bridge state and credential configuration.
+The broker additionally rejects requests from the inference UID even when a
+socket is reachable. The bridge is denied access to the inference home.
+An offline test against the pinned Codex 0.172.0 binary captures the actual
+model-bound request: the restricted inventory is empty after explicitly
+disabling goal tools and `tools.experimental_request_user_input.enabled`.
+Keep this inventory check as a release gate when upgrading Codex.
+
+The owner command set includes `/week`, `/fund FUND`, `/focus [FUND [DAYS]]`,
+`/clearfocus`, `/schedule [mon=FUND ...|clear]`, `/rotation`, `/sheet`, and
+`/help` as well as Today/search/why/decisions. Focus and schedule changes use
+the same default-off mutation gate and matching original owner text as
+keep/reject/search; conversation cannot request actions.
+All three units are now installed but **disabled, inactive and unarmed**.
+The `radarbridge` and `radarconversation` accounts, private homes, broker
+socket/journal directories and root-owned versioned runtime are provisioned.
+The bridge uses a private Bun 1.3.14 runtime and a restricted-only JavaScript
+bundle; its Python broker helper is an adjacent real file, not a virtual
+compiled-executable asset. No global Bun installation or general-purpose
+agent entrypoint is used. The launcher refuses argument-free startup while
+unarmed; `founder-radar-bridge --check` validates configuration without polling.
+
+Provisioning deliberately left the owner/bot IDs invalid and the bot token
+empty in the new root-private configuration; no existing credentials were
+read or copied. A dedicated device sign-in under `radarconversation`, secure
+test-bot configuration, authenticated acceptance and the coordinated
+single-poller handover are still required before arming anything. Installed
+file hashes, real-UID filesystem namespaces and non-polling launcher checks
+passed; this does not constitute authenticated or production acceptance.
+Provisioning and preflight reports are in `.devin/overnight/provisioned-runtime.json`
+and `.devin/overnight/installed-preflight.json`.
+
 ## 2. Shortlist vs Kept (easy to confuse)
 
 | Term | Meaning | Where |
@@ -222,6 +404,30 @@ Never write the plaintext password into the repo, a chat thread, or anywhere
 that is not the server itself — the same rule as the Google service-account
 key (README). Share the new password with team members over a channel that is
 not this repo.
+
+### Member accounts (read-only)
+
+`RADAR_WEB_USER` is the admin: it can see everything and change everything
+(verdicts, Settings, Sources, prompts, backups). Everyone else should get a
+**member** account, which can open Today, Kept, the Dashboard and the Control
+room but cannot change anything — the proxy refuses any POST/PUT/PATCH/DELETE
+from a non-admin session with a 403.
+
+The admin creates member logins in the built-in Security Manager:
+
+1. Sign in as the admin, then open `https://<the review host>/auth/operator/`
+   (the portal also links it for admins).
+2. **Users → local realm → Create user**: username, name, email.
+3. Give the new account the role `authp/user` (optionally plus `authp/member`
+   as a label). Never grant `authp/admin` — that role alone is what permits
+   writes and opens Security Manager itself.
+4. Share the generated password privately. The member enrolls their own TOTP
+   authenticator on first login, same as the admin.
+
+Members keep self-service at `/auth/profile/` (password, extra authenticators).
+Removing or disabling a member is done in the same Security Manager Users
+screen; accounts live in `/var/lib/caddy/authp/users.json` and survive
+redeploys.
 
 
 ### Incomplete morning checks
