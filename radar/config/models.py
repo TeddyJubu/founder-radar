@@ -270,6 +270,10 @@ class SourceConfig(BaseModel):
     #: Operator override: fetch even when robots.txt disallows this URL.
     #: Default remains obey; never spoofs UA or bypasses HTTP 403.
     ignore_robots: bool = False
+    #: Operator opt-in: fetch through CloakBrowser (rendered page, real
+    #: browser) because the site blocks plain crawlers. Per-source, explicit;
+    #: implies the robots override — a rendered page is a page a person sees.
+    use_browser: bool = False
 
 
 class Config(BaseModel):

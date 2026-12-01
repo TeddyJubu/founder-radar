@@ -536,7 +536,7 @@ td .empty { padding: var(--s4) 0; }
     <p class="lede-sm">Turn a source on or off, choose which funds it feeds (blank means every fund), or add a news or programme feed. You will be asked to confirm each change.</p>
     <div class="table-wrap">
       <table class="sources-table">
-        <thead><tr><th scope="col">Source</th><th scope="col">Track</th><th scope="col">Feeds</th><th scope="col" title="Of the companies Aryan decided, how many he kept">Kept</th><th scope="col">Note</th><th scope="col">On</th><th scope="col" title="Skip robots.txt for this source only">Ignore robots</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+        <thead><tr><th scope="col">Source</th><th scope="col">Track</th><th scope="col">Feeds</th><th scope="col" title="Of the companies Aryan decided, how many he kept">Kept</th><th scope="col">Note</th><th scope="col">On</th><th scope="col" title="Skip robots.txt for this source only">Ignore robots</th><th scope="col" title="Render this feed in a real browser — for sites that block crawlers">Use browser</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
         <tbody id="sources-body"></tbody>
       </table>
     </div>
@@ -556,6 +556,10 @@ td .empty { padding: var(--s4) 0; }
       <label class="fund-pick" for="src-ignore-robots">
         <input id="src-ignore-robots" type="checkbox" data-testid="source-ignore-robots">
         Ignore robots.txt for this feed (only if you have permission)
+      </label>
+      <label class="fund-pick" for="src-use-browser">
+        <input id="src-use-browser" type="checkbox" data-testid="source-use-browser">
+        Fetch with a real browser (for sites that block crawlers)
       </label>
       <button type="submit" class="btn" id="src-add" data-testid="source-add">Add source</button>
     </form>
@@ -1322,6 +1326,9 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
 
   var ROBOTS_OVERRIDE_CONFIRM =
     'This site asks crawlers not to read this page. Override only if you have permission.';
+  var BROWSER_CONFIRM =
+    'This fetches the feed in a real browser, which bypasses the site\'s bot checks. ' +
+    'Use it only for a site you have permission to read.';
 
   function renderSources() {
     var list = (state.settings && state.settings.sources) || [];
@@ -1349,10 +1356,16 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
           '" data-testid="source-ignore-robots-' + esc(s.key) + '">' +
           '<span class="switch-track" aria-hidden="true"></span>' +
           '<span>' + (s.ignore_robots ? 'On' : 'Off') + '</span></button></td>' +
+        '<td><button type="button" class="switch" role="switch" data-action="source-use-browser" data-key="' + esc(s.key) +
+          '" aria-checked="' + (s.use_browser ? 'true' : 'false') +
+          '" aria-label="Use browser for ' + esc(s.key) +
+          '" data-testid="source-use-browser-' + esc(s.key) + '">' +
+          '<span class="switch-track" aria-hidden="true"></span>' +
+          '<span>' + (s.use_browser ? 'On' : 'Off') + '</span></button></td>' +
         '<td>' + (s.removable ? '<button type="button" class="link-btn danger" data-action="source-remove" data-key="' +
           esc(s.key) + '" data-testid="source-remove-' + esc(s.key) + '">Remove</button>' : '') + '</td>' +
       '</tr>';
-    }).join('') || '<tr><td colspan="8" class="empty">No sources configured.</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="empty">No sources configured.</td></tr>';
     var picks = $('src-funds');
     var keys = ((state.settings && state.settings.fund_keys) || []).join(',');
     if (picks && picks.getAttribute('data-keys') !== keys) {
@@ -1594,13 +1607,15 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     var funds = Array.prototype.map.call(
       $('src-funds').querySelectorAll('input:checked'), function (i) { return i.value; });
     var ignoreRobots = !!($('src-ignore-robots') && $('src-ignore-robots').checked);
-    if (ignoreRobots && !window.confirm(ROBOTS_OVERRIDE_CONFIRM)) return;
+    var useBrowser = !!($('src-use-browser') && $('src-use-browser').checked);
+    if (ignoreRobots && !useBrowser && !window.confirm(ROBOTS_OVERRIDE_CONFIRM)) return;
+    if (useBrowser && !window.confirm(BROWSER_CONFIRM)) return;
     var btn = $('src-add');
     btn.disabled = true;
     try {
       var ok = await sourceAction('/api/admin/sources/add', {
         name: $('src-name').value, url: $('src-url').value, funds: funds,
-        ignore_robots: ignoreRobots, note: ''
+        ignore_robots: ignoreRobots, use_browser: useBrowser, note: ''
       }, 'Source added — it is read from the next morning run.');
       if (ok) { $('add-source').reset(); }
     } finally {
@@ -1618,6 +1633,18 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     await sourceAction('/api/admin/sources/ignore-robots', {
       key: key, ignore_robots: turnOn, note: ''
     }, 'Ignore robots for "' + key + '" is now ' + (turnOn ? 'on' : 'off') + '.');
+  }
+
+  async function toggleUseBrowser(key) {
+    var list = (state.settings && state.settings.sources) || [];
+    var src = list.filter(function (s) { return s.key === key; })[0];
+    if (!src) return;
+    var turnOn = !src.use_browser;
+    if (turnOn && !window.confirm(BROWSER_CONFIRM)) return;
+    if (!turnOn && !window.confirm('Stop using a browser for "' + key + '"?')) return;
+    await sourceAction('/api/admin/sources/use-browser', {
+      key: key, use_browser: turnOn, note: ''
+    }, 'Use browser for "' + key + '" is now ' + (turnOn ? 'on' : 'off') + '.');
   }
 
   async function toggleSource(key) {
@@ -1983,6 +2010,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     else if (action === 'source') toggleSource(el.getAttribute('data-key'));
     else if (action === 'source-funds') editSourceFunds(el.getAttribute('data-key'));
     else if (action === 'source-ignore-robots') toggleIgnoreRobots(el.getAttribute('data-key'));
+    else if (action === 'source-use-browser') toggleUseBrowser(el.getAttribute('data-key'));
     else if (action === 'source-remove') removeSource(el.getAttribute('data-key'));
     else if (action === 'fund-pause') pauseFund(el.getAttribute('data-fund'), el.getAttribute('data-paused') === 'true');
     else if (action === 'help') {

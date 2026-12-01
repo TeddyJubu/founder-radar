@@ -1,4 +1,4 @@
-"""Export runtime + prose-extraction packages from uv.lock without network access."""
+"""Export runtime + prose-extraction + browser-scrape packages from uv.lock."""
 from pathlib import Path
 import tomllib
 
@@ -6,7 +6,9 @@ root = Path(__file__).resolve().parents[1]
 packages = {p["name"]: p for p in tomllib.loads((root / "uv.lock").read_text())["package"]}
 project = packages["founder-radar"]
 pending = [(d["name"], tuple(d.get("extra", [])))
-           for d in project["dependencies"] + project["optional-dependencies"]["extract"]]
+           for d in project["dependencies"]
+           + project["optional-dependencies"]["extract"]
+           + project["optional-dependencies"].get("scrape", [])]
 selected = set()
 visited = set()
 while pending:

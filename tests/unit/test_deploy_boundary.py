@@ -114,7 +114,9 @@ def test_lock_export_matches_entire_runtime_dependency_closure(tmp_path):
     assert (scratch / "deploy/requirements.lock").read_bytes() == (ROOT / "deploy/requirements.lock").read_bytes()
     packages = {p["name"]: p for p in tomllib.loads((scratch / "uv.lock").read_text())["package"]}
     project = packages["founder-radar"]
-    pending = [d["name"] for d in project["dependencies"] + project["optional-dependencies"]["extract"]]
+    pending = [d["name"] for d in project["dependencies"]
+               + project["optional-dependencies"]["extract"]
+               + project["optional-dependencies"]["scrape"]]
     expected = set()
     while pending:
         name = pending.pop()
@@ -128,7 +130,9 @@ def test_lock_export_matches_entire_runtime_dependency_closure(tmp_path):
     expected.add("lxml-html-clean")
     assert actual == expected
     assert "lxml-html-clean" in actual
-    assert "pytest" not in actual and "playwright" not in actual
+    # playwright ships for the scrape extra (CloakBrowser); pytest must not.
+    assert "playwright" in actual and "cloakbrowser" in actual
+    assert "pytest" not in actual
 
 
 def test_lock_export_follows_later_requested_and_nested_extras(tmp_path):

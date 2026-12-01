@@ -322,7 +322,25 @@ the next run learns the new structure. If it does not, the adapter needs a fix.
 
 **Refused by the site.** A source that answers 403 to the crawler shows as
 degraded every day. Northern Accelerator does this to any crawler User-Agent:
-set its row to `FALSE` until it allowlists `founder-radar`.
+set its row to `FALSE` until it allowlists `founder-radar` — or try **Use
+browser**, below.
+
+**Use browser (column L).** Some sites refuse every non-browser client
+(bot checks, JS-only pages). For a `feed_*` source, ticking **Use browser**
+in the Control room (or `TRUE` in Sources column L) renders its feed URL in
+CloakBrowser — a stealth Chromium — instead of plain HTTP. It is an explicit
+per-source decision like Ignore robots: turning it on also sets column K,
+because a rendered page is never checked against robots.txt. It does not
+bypass logins, CAPTCHAs or paywalls — only use it for a site you have
+permission to read. It needs a CloakBrowser license key
+(`CLOAKBROWSER_LICENSE_KEY` in `/opt/founder-radar/.env`; the free tier is
+enough — the run is sequential) and `CLOAKBROWSER_CACHE_DIR` pointing under
+`data/` so the `radar` service's read-only home does not matter. With no key,
+a browser source fails loudly in the run log; every other source still uses
+ordinary HTTP.
+
+CLI: `founder-radar admin sources add NAME URL --browser` adds a browser feed.
+The toggle itself is Control-room only (same as Ignore robots).
 
 ---
 

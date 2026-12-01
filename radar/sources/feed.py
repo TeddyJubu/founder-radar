@@ -26,13 +26,29 @@ class FeedAdapter:
     requires_browser = False
     track = "A"
 
-    def __init__(self, key: str, url: str, *, ignore_robots: bool = False) -> None:
+    def __init__(self, key: str, url: str, *, ignore_robots: bool = False,
+                 use_browser: bool = False) -> None:
         self.key = key
         self.endpoint = url
         self.homepage = url
         self.ignore_robots = bool(ignore_robots)
+        self.use_browser = bool(use_browser)
 
     def fetch(self, ctx: FetchContext) -> Iterable[RawItem]:
+        if self.use_browser:
+            # Operator opted in: the site refuses non-browser clients, so the
+            # feed is read from the rendered page. No conditional GET — a
+            # browser cannot send If-None-Match.
+            from radar.fetch import browser as browser_fetch
+            from radar.sources.base import SourceError
+
+            try:
+                html = browser_fetch.render(self.endpoint)
+            except Exception as exc:  # noqa: BLE001
+                raise SourceError(
+                    f"{self.key}: browser fetch failed for {self.endpoint}: {exc}"
+                ) from exc
+            return list(after(unique_by_id(self.parse(html)), ctx.since))
         if self.ignore_robots:
             resp = ctx.http.get(self.endpoint, check_robots=False)
         else:
@@ -72,7 +88,8 @@ def feed_adapters(configured) -> list[FeedAdapter]:
     """Adapters for every enabled `feed_*` source that has a URL."""
     return [
         FeedAdapter(s.key, s.url,
-                    ignore_robots=bool(getattr(s, "ignore_robots", False)))
+                    ignore_robots=bool(getattr(s, "ignore_robots", False)),
+                    use_browser=bool(getattr(s, "use_browser", False)))
         for s in configured
         if s.key.startswith(PREFIX) and getattr(s, "url", "") and s.enabled
     ]

@@ -75,7 +75,7 @@ READ_RANGES: dict[str, str] = {
     FUND_CRITERIA: f"'{FUND_CRITERIA}'!A1:Q200",
     SCORING_WEIGHTS: f"'{SCORING_WEIGHTS}'!A1:I300",
     LISTS: f"'{LISTS}'!A1:L500",
-    SOURCES: f"'{SOURCES}'!A1:K200",
+    SOURCES: f"'{SOURCES}'!A1:L200",
     COMPANIES: f"'{COMPANIES}'!A1:AC5000",
 }
 
@@ -1029,6 +1029,7 @@ def build_sources(db: Any, cfg: Any, *, today: date) -> list[Row]:
             "I": source.url if source else "",
             "J": ", ".join(source.funds) if source else "",
             "K": "TRUE" if (source and source.ignore_robots) else "FALSE",
+            "L": "TRUE" if (source and getattr(source, "use_browser", False)) else "FALSE",
         }))
     return rows
 

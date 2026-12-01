@@ -1917,16 +1917,22 @@ def admin_post(conn: sqlite3.Connection, path: str, body: dict) -> tuple[int, di
                          "rotation": focus_mod.rotation(db)}
         if path in ("/api/admin/sources/add", "/api/admin/sources/remove",
                     "/api/admin/sources/funds",
-                    "/api/admin/sources/ignore-robots"):
+                    "/api/admin/sources/ignore-robots",
+                    "/api/admin/sources/use-browser"):
             try:
                 if path.endswith("/add"):
                     applied = settings.add_feed_source(
                         db, str(body.get("name") or ""), str(body.get("url") or ""),
                         funds=body.get("funds"),
                         ignore_robots=bool(body.get("ignore_robots")),
+                        use_browser=bool(body.get("use_browser")),
                         note=note)
                 elif path.endswith("/remove"):
                     applied = settings.remove_source(db, str(body.get("key") or ""), note=note)
+                elif path.endswith("/use-browser"):
+                    applied = settings.set_source_use_browser(
+                        db, str(body.get("key") or ""),
+                        bool(body.get("use_browser")), note=note)
                 elif path.endswith("/ignore-robots"):
                     applied = settings.set_source_ignore_robots(
                         db, str(body.get("key") or ""),

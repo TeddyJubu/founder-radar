@@ -1093,13 +1093,45 @@ def doctor(ctx):
         except Exception as exc:  # noqa: BLE001 — doctor must not crash
             checks.append(("Today diagnosis", False, str(exc)))
 
-    from radar.qa.today import resolve_hermes_binary
+    # Doctor checks the agent binaries the *selected* providers need, not a
+    # fixed set: once the runtime marker (or env default) puts Codex in charge
+    # of extraction and QA, an install without Hermes is a valid state.
+    from radar.agents.providers import selected_provider
 
-    hermes = resolve_hermes_binary()
-    checks.append((
-        "hermes binary", bool(hermes),
-        hermes or "required for Today QA / publish — set HERMES_BIN in hermes.env",
-    ))
+    agent_providers: dict[str, str] = {}
+    try:
+        agent_providers = {kind: selected_provider(kind)
+                           for kind in ("extraction", "qa")}
+        checks.append((
+            "agent provider selection", True,
+            f"extraction={agent_providers['extraction']} qa={agent_providers['qa']}",
+        ))
+    except Exception as exc:  # noqa: BLE001 — doctor must not crash
+        checks.append(("agent provider selection", False, str(exc)))
+
+    if "codex" in agent_providers.values():
+        from radar.agents.codex import resolve_codex_binary
+
+        codex = resolve_codex_binary()
+        checks.append((
+            "codex binary", bool(codex),
+            codex or "required — provider selection is codex; set CODEX_BIN or "
+                     "install the founder-radar-codex wrapper",
+        ))
+
+    if agent_providers.get("qa", "hermes") != "codex":
+        from radar.qa.today import resolve_hermes_binary
+
+        hermes = resolve_hermes_binary()
+        checks.append((
+            "hermes binary", bool(hermes),
+            hermes or "required for Today QA / publish — set HERMES_BIN in hermes.env",
+        ))
+    else:
+        checks.append((
+            "hermes binary", True,
+            "not required — codex owns Today QA (kept for rollback only)",
+        ))
 
     from radar.fetch.http import user_agent, user_agent_is_placeholder
 
@@ -1286,13 +1318,15 @@ def _admin_source_call(ctx, fn, *args, **kwargs):
 @click.argument("name")
 @click.argument("url")
 @click.option("--funds", default="", help="Comma-separated fund keys it feeds (default: all)")
+@click.option("--browser", is_flag=True, help="Fetch via CloakBrowser — for sites that block crawlers")
 @click.option("--note", default=None, help="Why this changed (kept in the change log)")
 @click.pass_context
-def admin_sources_add(ctx, name, url, funds, note):
+def admin_sources_add(ctx, name, url, funds, browser, note):
     """Add an RSS/Atom feed as a source (key feed_<name>)."""
     from radar.admin.settings import add_feed_source
 
-    _admin_source_call(ctx, add_feed_source, name, url, funds=funds, note=note)
+    _admin_source_call(ctx, add_feed_source, name, url, funds=funds,
+                       use_browser=browser, note=note)
 
 
 @admin_sources.command("remove")

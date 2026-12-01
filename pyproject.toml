@@ -31,6 +31,10 @@ dependencies = [
 
 [project.optional-dependencies]
 extract = ["trafilatura>=1.12", "anthropic>=0.40"]
+# Rendered fetching for sources flagged use_browser (CloakBrowser, stealth
+# Chromium). Installed on the VPS via requirements.lock; a source only calls
+# it when the operator opts in, so the offline suite never needs it.
+scrape = ["cloakbrowser>=0.7"]
 dev = ["pytest>=8.2", "pytest-cov>=5.0"]
 # Browser suite for prototype/ (see prototype/TESTING.md). Deliberately its
 # own extra: it pulls a ~130MB chromium and must never be a prerequisite of

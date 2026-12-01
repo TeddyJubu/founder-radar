@@ -363,6 +363,7 @@ def with_default_sources(sources: Sequence[SourceConfig] | None) -> list[SourceC
                 enabled=source.enabled, note=source.note,
                 url=source.url, funds=list(source.funds),
                 ignore_robots=bool(source.ignore_robots),
+                use_browser=bool(getattr(source, "use_browser", False)),
             ))
     return out
 
@@ -1319,10 +1320,14 @@ def parse_sources(grid: Sequence[Sequence[Any]]) -> list[SourceConfig]:
             ignore_robots = coerce_bool(_cell(row, 10))
         except ValueError:
             ignore_robots = False
+        try:
+            use_browser = coerce_bool(_cell(row, 11))
+        except ValueError:
+            use_browser = False
         out.append(SourceConfig(key=key, track=track if track in {"A", "B"} else "A",
                                 enabled=enabled, note=_configured_note(key, _cell(row, 7)),
                                 url=(_cell(row, 8) or "").strip(), funds=funds,
-                                ignore_robots=ignore_robots))
+                                ignore_robots=ignore_robots, use_browser=use_browser))
     return out
 
 

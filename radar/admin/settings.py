@@ -202,6 +202,7 @@ def settings_view(db: Any) -> dict[str, Any]:
             {"key": s.key, "track": s.track, "enabled": s.enabled, "note": s.note,
              "url": s.url, "funds": list(s.funds),
              "ignore_robots": bool(s.ignore_robots),
+             "use_browser": bool(getattr(s, "use_browser", False)),
              "removable": s.key not in builtin,
              "health": health.get(s.key),
              **quality.get(s.key, {"decided": 0, "kept": 0})}
@@ -464,7 +465,7 @@ def _write_source_row(gw: Any, key: str, cells: Mapping[str, str] | None) -> boo
             return False
         row_no = max(len(grid) + 1, 2)
     if cells is None:
-        gw.batch_set([ValueRange(f"{tab}!A{row_no}:K{row_no}", [[""] * 11])], "USER_ENTERED")
+        gw.batch_set([ValueRange(f"{tab}!A{row_no}:L{row_no}", [[""] * 12])], "USER_ENTERED")
         return True
     gw.batch_set([ValueRange(f"{tab}!{col}{row_no}:{col}{row_no}", [[value]])
                   for col, value in cells.items()], "USER_ENTERED")
@@ -483,6 +484,7 @@ def _sheet_write(gateway: Any, fn) -> str:
 
 def add_feed_source(db: Any, name: str, url: str, *, funds: Any = None,
                     note: str | None = None, ignore_robots: bool = False,
+                    use_browser: bool = False,
                     gateway: Any = AUTO, check: Any = None) -> Applied:
     """Add an RSS/Atom feed as a source (`feed_<name>`), on, feeding `funds`.
 
@@ -490,6 +492,8 @@ def add_feed_source(db: Any, name: str, url: str, *, funds: Any = None,
     a feed is refused here rather than failing every morning.
     `ignore_robots` is an explicit operator override for robots.txt only —
     it does not bypass HTTP 403 or turn an HTML page into a feed.
+    `use_browser` renders the feed in CloakBrowser instead of plain HTTP —
+    for sites whose bot checks refuse every non-browser client.
     """
     from radar.sources.feed import PREFIX
 
@@ -504,9 +508,12 @@ def add_feed_source(db: Any, name: str, url: str, *, funds: Any = None,
     fund_list = _clean_funds(funds, [f.key for f in cfg.funds])
     if any(s.key == key for s in cfg.sources):
         raise SourceInvalid(f"a source called {key} already exists")
-    override = bool(ignore_robots)
+    override = bool(ignore_robots) or bool(use_browser)
+    browser = bool(use_browser)
     if check is not None:
         resolved = check(key, url)
+    elif browser:
+        resolved = _check_feed(key, url, ignore_robots=override, use_browser=True)
     else:
         resolved = _check_feed(key, url, ignore_robots=override)
     if isinstance(resolved, str) and resolved.startswith("https://"):
@@ -517,13 +524,17 @@ def add_feed_source(db: Any, name: str, url: str, *, funds: Any = None,
     sheet_sync = _sheet_write(gateway, lambda gw: _write_source_row(gw, key, {
         "A": key, "B": "A", "C": "TRUE", "H": (note or "").strip(), "I": url,
         "J": ", ".join(fund_list),
-        "K": "TRUE" if override else "FALSE"}))
+        "K": "TRUE" if override else "FALSE",
+        "L": "TRUE" if browser else "FALSE"}))
     source = SourceConfig(key=key, track="A", enabled=True, note=(note or "").strip(),
-                          url=url, funds=fund_list, ignore_robots=override)
+                          url=url, funds=fund_list, ignore_robots=override,
+                          use_browser=browser)
     new_cfg = cfg.model_copy(update={"sources": [*cfg.sources, source]}, deep=True)
     audit_note = (note or "").strip()
     if override:
         audit_note = (audit_note + "; " if audit_note else "") + "ignore_robots=true"
+    if browser:
+        audit_note = (audit_note + "; " if audit_note else "") + "use_browser=true"
     digest, summary, qa_needed = _commit(
         db, new_cfg, kind="source", rows=[(key, "", f"added {url}")],
         note=audit_note or None, sheet_sync=sheet_sync)
@@ -556,15 +567,42 @@ def _feed_link(html: str, page: str) -> str:
 
 
 def _check_feed(key: str, url: str, *, ignore_robots: bool = False,
-                _depth: int = 0) -> str:
+                use_browser: bool = False, _depth: int = 0) -> str:
     """Fetch `url` and return the feed URL that actually parsed.
 
     A company or programme page is not a feed. When it points at one, that
     feed is what gets saved. Anything else is a plain error, not a 502.
     `ignore_robots` skips robots.txt for this check only; HTTP 403 still fails.
+    `use_browser` renders the page in CloakBrowser instead — the operator's
+    opt-in for sites that refuse every non-browser client; robots.txt is not
+    consulted for a rendered page.
     """
     from radar.fetch.http import HttpClient, RobotsDenied
     from radar.sources._common import rss_feed
+
+    if use_browser:
+        from radar.fetch import browser as browser_fetch
+
+        try:
+            text = browser_fetch.render(url, timeout_ms=20_000)
+        except Exception as exc:  # noqa: BLE001
+            raise SourceInvalid(
+                f"the browser could not open that URL ({type(exc).__name__}: {exc})"
+            ) from exc
+        try:
+            entries, _ = rss_feed(text, key)
+        except Exception as exc:  # noqa: BLE001
+            alt = _feed_link(text, url) if _depth < 1 else ""
+            if alt:
+                return _check_feed(key, alt, ignore_robots=ignore_robots,
+                                   use_browser=use_browser, _depth=_depth + 1)
+            raise SourceInvalid(
+                "the rendered page is not an RSS or Atom feed either. Paste "
+                "the feed address itself — it often ends in /feed/ or /rss.xml."
+            ) from exc
+        if not entries:
+            raise SourceInvalid("the feed has no entries")
+        return url
 
     try:
         with HttpClient(timeout=10, max_retries=0,
@@ -578,15 +616,16 @@ def _check_feed(key: str, url: str, *, ignore_robots: bool = False,
     except RobotsDenied as exc:
         raise SourceInvalid(
             f"that site asks crawlers not to read this page ({exc}). "
-            "Tick Ignore robots only if you have permission to override."
+            "Tick Ignore robots only if you have permission to override; "
+            "if the site blocks crawlers outright, tick Use browser."
         ) from exc
     except Exception as exc:  # noqa: BLE001 - the Control room must say why, not 502
         raise SourceInvalid(f"could not open that URL ({type(exc).__name__})") from exc
     if resp.status in (401, 403, 429, 451):
         raise SourceInvalid(
             f"the page answered HTTP {resp.status} — the site is blocking this "
-            "crawler. Contact the publisher or ask them to allowlist the radar "
-            "User-Agent; ignoring robots.txt does not fix an HTTP block."
+            "crawler. Tick Use browser to fetch it as a rendered page, or "
+            "contact the publisher to allowlist the radar User-Agent."
         )
     if not resp.ok:
         raise SourceInvalid(f"the page answered HTTP {resp.status}")
@@ -651,6 +690,44 @@ def set_source_funds(db: Any, key: str, funds: Any, *, note: str | None = None,
                                            ", ".join(fund_list) or "all")],
         note=note, sheet_sync=sheet_sync)
     return Applied({key: ", ".join(fund_list) or "all"}, digest, sheet_sync, summary, qa_needed)
+
+
+def set_source_use_browser(db: Any, key: str, use_browser: bool, *,
+                           note: str | None = None,
+                           gateway: Any = AUTO) -> Applied:
+    """Toggle Sources column L — render this feed in CloakBrowser.
+
+    Turning it on also turns column K (ignore_robots) on: a rendered page is
+    not checked against robots.txt at all, so recording both keeps the Sheet
+    honest about what the morning run does.
+    """
+    cfg, _ = current_config(db)
+    sources = list(cfg.sources)
+    index = next((i for i, s in enumerate(sources) if s.key == key), None)
+    if index is None:
+        raise UnknownSource(key)
+    before = sources[index]
+    browser = bool(use_browser)
+    if before.use_browser == browser:
+        return Applied({}, cfg.hash(), "skipped", {}, False)
+    cells = {"L": "TRUE" if browser else "FALSE"}
+    if browser and not before.ignore_robots:
+        cells["K"] = "TRUE"
+    sheet_sync = _sheet_write(gateway, lambda gw: _write_source_row(gw, key, cells))
+    update = {"use_browser": browser}
+    if browser:
+        update["ignore_robots"] = True
+    sources[index] = before.model_copy(update=update)
+    new_cfg = cfg.model_copy(update={"sources": sources}, deep=True)
+    word = "on" if browser else "off"
+    audit_note = (note or "").strip()
+    if browser:
+        audit_note = (audit_note + "; " if audit_note else "") + "use_browser=true"
+    digest, summary, qa_needed = _commit(
+        db, new_cfg, kind="source",
+        rows=[(f"{key}.use_browser", "on" if before.use_browser else "off", word)],
+        note=audit_note or None, sheet_sync=sheet_sync)
+    return Applied({key: word}, digest, sheet_sync, summary, qa_needed)
 
 
 def set_source_ignore_robots(db: Any, key: str, ignore_robots: bool, *,
@@ -1008,5 +1085,6 @@ __all__ = [
     "FundInvalid", "UnknownVehicle", "add_fund", "apply_vehicle", "funds_view",
     "set_fund_paused",
     "changes_view", "current_config", "remove_source", "rescore_now",
-    "set_source_funds", "set_source_ignore_robots", "settings_view",
+    "set_source_funds", "set_source_ignore_robots", "set_source_use_browser",
+    "settings_view",
 ]

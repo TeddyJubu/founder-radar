@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11, <3.14"
 
 [[package]]
@@ -199,6 +199,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/76/d4/81420972a676e8ffea40450d8c8c92943e7218a78fe9b64359836cc9876b/click-8.4.2.tar.gz", hash = "sha256:9a6cea6e60b17ebe0a44c5cc636d94f09bd66142c1cd7d8b4cd731c4917a15f6", size = 338000, upload-time = "2026-06-24T17:45:15.148Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/e2/79c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5/click-8.4.2-py3-none-any.whl", hash = "sha256:e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76", size = 119243, upload-time = "2026-06-24T17:45:13.73Z" },
+]
+
+[[package]]
+name = "cloakbrowser"
+version = "0.7.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "httpx" },
+    { name = "playwright" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f2/32/b424e29684397cf0757f74229db94440bdd84bf55b756c7c68c308f3927f/cloakbrowser-0.7.3.tar.gz", hash = "sha256:a68a09101911b347d86c5fbb31053eea15090feaf648f2f596fa974448c24c41", size = 5852619, upload-time = "2026-11-20T05:03:32.079Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bc/0e/1ef19fde8d2c74535c61b59710699cdbc973fa9e4b85f1233185dd2ce7e5/cloakbrowser-0.7.3-py3-none-any.whl", hash = "sha256:a3fd5f623882faa84e118b23a1c0f9889102a8de8f2676f70ffa19cd117ec23b", size = 140378, upload-time = "2026-11-20T05:03:30.165Z" },
 ]
 
 [[package]]
@@ -421,12 +435,16 @@ extract = [
     { name = "anthropic" },
     { name = "trafilatura" },
 ]
+scrape = [
+    { name = "cloakbrowser" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "annotated-types", specifier = ">=0.6" },
     { name = "anthropic", marker = "extra == 'extract'", specifier = ">=0.40" },
     { name = "click", specifier = ">=8.1" },
+    { name = "cloakbrowser", marker = "extra == 'scrape'", specifier = ">=0.7" },
     { name = "feedparser", specifier = ">=6.0,<7" },
     { name = "google-auth", specifier = ">=2.30" },
     { name = "gspread", specifier = ">=6.1,<7" },
@@ -444,7 +462,7 @@ requires-dist = [
     { name = "tldextract", specifier = ">=5.1" },
     { name = "trafilatura", marker = "extra == 'extract'", specifier = ">=1.12" },
 ]
-provides-extras = ["extract", "dev", "browser"]
+provides-extras = ["extract", "scrape", "dev", "browser"]
 
 [[package]]
 name = "google-auth"
