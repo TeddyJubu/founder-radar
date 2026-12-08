@@ -114,6 +114,23 @@
 {$RADAR_WEB_DOMAIN}, {$HERMES_WEB_DOMAIN} {
 	encode gzip
 
+	@publicIssues {
+		path /issues /issues.html
+		method GET HEAD
+	}
+	handle @publicIssues {
+		root * /opt/founder-radar/app/prototype
+		rewrite * /issues.html
+		file_server
+		header {
+			Cache-Control "no-store"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			-Server
+		}
+	}
+
 	# Teaching guide — public, static, no password.
 	handle_path /guide/* {
 		root * /opt/founder-radar/guide

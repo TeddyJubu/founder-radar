@@ -21,6 +21,8 @@ EnvironmentFile=/opt/founder-radar/.env
 # exec the Agent install that lives under the operator's home.
 EnvironmentFile=-/opt/founder-radar/hermes.env
 Environment=TZ=Europe/London
+Environment=CODEX_HOME=/var/lib/founder-radar-codex
+ExecStartPre=/opt/founder-radar/venv/bin/python /usr/local/libexec/founder-radar/codex-preflight.py
 
 # Re-assert ACLs before run/publish — Hermes chmod can clear ~/.hermes mask.
 # The root-owned copy (deploy/install.sh puts it there): `+` runs it as root, so
@@ -62,7 +64,7 @@ ProtectSystem=strict
 # read-only (not true): Today QA must exec Hermes under HERMES_HOME. install.sh
 # then adds ReadWritePaths for $HERMES_HOME/.hermes so the subagent can log.
 ProtectHome=read-only
-ReadWritePaths=/opt/founder-radar/data /opt/founder-radar/logs /opt/founder-radar/backups
+ReadWritePaths=/opt/founder-radar/data /opt/founder-radar/logs /opt/founder-radar/backups /var/lib/founder-radar-codex
 # install.sh adds ReadWritePaths for HERMES_HOME/.hermes via hermes.conf drop-in
 
 StandardOutput=append:/opt/founder-radar/logs/run.log

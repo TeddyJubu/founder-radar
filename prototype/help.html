@@ -183,6 +183,16 @@ a { color: var(--blue); }
     <li><strong>AI never sets scores.</strong> Gate and score are deterministic. The prompts
         only affect how article text is read and how Today cards are checked.</li>
   </ul>
+  <p><strong>AI connection:</strong> in Settings, Connect Codex shows an OpenAI sign-in
+     link and a short one-time code. Finish sign-in on OpenAI's website; never enter
+     your ChatGPT password into Radar. Refresh status checks for a saved login;
+     Test connection checks that it actually works and uses a small amount of plan
+     usage. Pending sign-in can be cancelled and expires after 15 minutes. These
+     owner controls must be enabled by the server operator. After sign-in, Connect
+     automatically verifies Codex and switches extraction and Today QA only if
+     verification succeeds. Test connection also verifies and activates a saved
+     sign-in. Failures leave the previous providers unchanged. Connecting does not
+     start a scan, change Telegram routing, or stop the Hermes gateway.</p>
   <p class="note">CLI equivalents: <code>founder-radar admin flow</code>,
      <code>founder-radar admin settings show|set KEY VALUE</code>,
      <code>founder-radar admin prompts list|show|set|reset|preview</code>,

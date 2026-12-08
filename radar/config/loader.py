@@ -22,6 +22,7 @@ is what makes the whole stage testable offline.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -50,6 +51,7 @@ from radar.config.models import (
     Weights,
     canon_enum,
     suggest_enum,
+    unique_sources,
 )
 
 # The five tabs stage ① reads. One `values.batchGet`, not five reads.
@@ -302,6 +304,7 @@ def save_snapshot(db: Any, cfg: Config, *, is_last_good: bool = True) -> str:
     fallback a typo lands on tomorrow (03-data-model §3)."""
     from radar.store.db import now_iso
 
+    cfg = cfg.model_copy(update={"sources": unique_sources(cfg.sources)})
     digest = cfg.hash()
     payload = json.dumps(cfg.model_dump(mode="json", exclude={"errors"}),
                          sort_keys=True, separators=(",", ":"))
@@ -317,6 +320,46 @@ def save_snapshot(db: Any, cfg: Config, *, is_last_good: bool = True) -> str:
         db.execute("UPDATE config_snapshot SET is_last_good = 0 WHERE config_hash != ?",
                    (digest,))
     return digest
+
+
+def repair_duplicate_source_snapshot(
+    db: Any, *, expected_hash: str | None = None,
+    expected_cards: Sequence[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    from radar.render.sheet import today_cards
+
+    with db.tx():
+        rows = db.query("SELECT config_hash, config_json FROM config_snapshot WHERE is_last_good=1")
+        if len(rows) != 1:
+            raise ValueError("duplicate-source repair requires exactly one active configuration")
+        old_hash = rows[0]["config_hash"]
+        if expected_hash is not None and old_hash != expected_hash:
+            raise ValueError("active configuration changed since the repair was rehearsed")
+        cfg = Config.model_validate(json.loads(rows[0]["config_json"]))
+        sources = unique_sources(cfg.sources)
+        removed = len(cfg.sources) - len(sources)
+        if not removed:
+            return {"duplicates_removed": 0, "old_hash": old_hash, "new_hash": old_hash, "score_rows_rekeyed": 0}
+        legacy_payload = cfg.model_dump(mode="json", exclude={"errors": True, "sources": {"__all__": {"note"}}})
+        legacy_hash = hashlib.sha256(json.dumps(legacy_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
+        clean = cfg.model_copy(update={"sources": sources})
+        new_hash = clean.hash()
+        if old_hash not in {legacy_hash, new_hash} or load_last_good(db).hash() != new_hash:
+            raise ValueError("configuration drift prevents duplicate-source repair")
+        if new_hash != old_hash and db.scalar("SELECT COUNT(*) FROM score WHERE config_hash=?", (new_hash,)):
+            raise ValueError("target score generation already exists; refusing to overwrite it")
+        if expected_cards is None and old_hash != new_hash:
+            raise ValueError("legacy-generation card baseline required before changing configuration identity")
+        before = ([tuple(card) for card in expected_cards] if expected_cards is not None else
+                  [(c.company_id, c.snapshot_hash()) for c in today_cards(db, cfg)])
+        count = 0
+        if new_hash != old_hash:
+            count = db.execute("UPDATE score SET config_hash=? WHERE config_hash=?", (new_hash, old_hash)).rowcount
+        save_snapshot(db, clean, is_last_good=True)
+        after = [(c.company_id, c.snapshot_hash()) for c in today_cards(db, clean)]
+        if after != before:
+            raise ValueError("duplicate-source repair would change visible cards or QA snapshots")
+        return {"duplicates_removed": removed, "old_hash": old_hash, "new_hash": new_hash, "score_rows_rekeyed": count}
 
 
 def parse_snapshot(payload: str) -> Config | None:
@@ -354,7 +397,7 @@ def with_default_sources(sources: Sequence[SourceConfig] | None) -> list[SourceC
     """
     from radar.config.defaults import DEFAULT_SOURCES
 
-    out = [s.model_copy(deep=True) for s in (sources or [])]
+    out = [s.model_copy(deep=True) for s in unique_sources(list(sources or []))]
     have = {s.key for s in out}
     for source in DEFAULT_SOURCES:
         if source.key not in have:

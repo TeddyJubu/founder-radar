@@ -80,6 +80,17 @@ class RunResult:
         }
 
 
+class _RunLLM:
+    def __init__(self, client: Any, result: RunResult) -> None:
+        self.client = client
+        self.result = result
+        self.model_id = getattr(client, "model_id", None)
+
+    def complete(self, **kwargs):
+        self.result.llm_calls += 1
+        return self.client.complete(**kwargs)
+
+
 # A run that has been `running` this long is not running any more: the daily
 # scan takes minutes, so anything older lost its process (OOM kill, a deploy
 # restarting the unit, power loss) before it could write its own outcome.
@@ -1297,8 +1308,10 @@ def _run_pipeline(
     # Validate `--fund` before the crawl, not after: a typo should cost nothing.
     funds_in_scope(cfg, fund_key)
     run_id = None if dry_run else _begin_run(db, mode=mode, scope=f"fund={fund_key}" if fund_key else None)
-    result = RunResult(mode=mode, scope=f"fund={fund_key}" if fund_key else None)
+    result = RunResult(mode=mode, scope=f"fund={fund_key}" if fund_key else None, run_id=run_id)
     result.warnings.extend(config_warnings)
+    company_state = {row["id"]: row["merged_into"] for row in db.query("SELECT id, merged_into FROM company")}
+    llm = _RunLLM(llm, result) if llm is not None else None
 
     try:
         # ② fetch
@@ -1433,9 +1446,6 @@ def _run_pipeline(
             + scope_sql, scope_params
         ) or 0
         result.gated_out = int(gated)
-        result.companies_new = int(db.scalar(
-            "SELECT COUNT(*) FROM company WHERE merged_into IS NULL AND "
-            "strftime('%Y-%m-%d', created_at) = strftime('%Y-%m-%d', 'now')") or 0)
 
         if not dry_run and gateway is not None and not qa_ran:
             # Fail closed: unchecked cards must not reach the Sheet. Same
@@ -1467,6 +1477,12 @@ def _run_pipeline(
         # a failed source means the run completed but partially
         result.status = "partial" if result.status == "partial" else "ok"
 
+    companies = db.query("SELECT id, merged_into FROM company")
+    result.companies_new = sum(row["id"] not in company_state for row in companies)
+    result.companies_merged = sum(
+        row["merged_into"] is not None and company_state.get(row["id"]) is None
+        for row in companies
+    )
     if not dry_run and run_id is not None:
         _finish_run(db, run_id, result)
     return result

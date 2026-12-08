@@ -54,6 +54,10 @@ def sha256_text(text: str) -> str:
 class RobotsDenied(Exception):
     """robots.txt disallows this URL. Not an error to retry — a decision."""
 
+    def __init__(self, url: str, *, reason: str = "robots_policy") -> None:
+        super().__init__(url)
+        self.reason = "noindex" if "noindex" in url.lower() else reason
+
 
 @dataclass
 class Response:
@@ -124,7 +128,8 @@ class HttpClient:
 
         if check_robots if check_robots is not None else self.obey_robots:
             if not self.robots.allowed(url, user_agent()):
-                raise RobotsDenied(url)
+                reason = getattr(self.robots, "denial_reason", lambda _: "robots_policy")(url)
+                raise RobotsDenied(url, reason=reason)
             delay = self.robots.crawl_delay(url, user_agent())
             if delay:
                 self.limiter.set_delay(host, delay)

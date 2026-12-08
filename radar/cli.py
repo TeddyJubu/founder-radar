@@ -557,7 +557,7 @@ def publish(ctx, send, no_hermes, no_heal, skip_today_qa):
         click.echo(
             f"today QA: {qa.cards} cards · {qa.checked} checked, {qa.passed} pass, "
             f"{qa.rejected} rejected, {qa.cached} cached"
-            + (" · hermes" if qa.hermes_used else " · rules-only")
+            + f" · {_qa_label(qa)}"
         )
         for line in [*warnings, *qa.warnings]:
             click.echo(line)
@@ -656,6 +656,18 @@ def refresh_source_evidence(ctx, company_id, apply):
         db.close()
 
 
+def _qa_label(report):
+    if report.aborted or report.incomplete or report.skipped:
+        return "incomplete"
+    if report.rules_only:
+        return "rules-only"
+    if report.model_used:
+        return "/".join(report.review_providers) or report.checker_name or "model"
+    if report.hermes_used:
+        return "hermes"
+    return "no model review"
+
+
 @cli.command("today-qa")
 @click.option("--no-hermes", is_flag=True,
               help="Rules only — skip the Hermes subagent")
@@ -684,6 +696,13 @@ def today_qa(ctx, no_hermes, limit, fund_key):
         "skipped": report.skipped,
         "cards": report.cards,
         "hermes_used": report.hermes_used,
+        "model_used": report.model_used,
+        "checker_name": report.checker_name,
+        "review_providers": report.review_providers,
+        "rules_only": report.rules_only,
+        "incomplete": report.incomplete,
+        "uncovered": report.uncovered,
+        "aborted": report.aborted,
         "warnings": [*warnings, *report.warnings],
     }
     if ctx.obj["json"]:
@@ -693,7 +712,7 @@ def today_qa(ctx, no_hermes, limit, fund_key):
         f"today QA: {report.cards} cards · {report.checked} checked, "
         f"{report.passed} pass, {report.rejected} rejected, "
         f"{report.cached} cached"
-        + (" · hermes" if report.hermes_used else " · rules-only")
+        + f" · {_qa_label(report)}"
     )
     for line in payload["warnings"]:
         click.echo(line)

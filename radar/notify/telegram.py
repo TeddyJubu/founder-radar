@@ -149,6 +149,18 @@ def send_message(
     anyone wiring a different gateway — can inject a fake without a socket.
     """
     via_hermes = hermes_transport if hermes is None else hermes
+    if hermes is None:
+        # The persisted provider marker (Control room sign-in) wins over the
+        # RADAR_AGENT_PROVIDER env default — same resolution Today QA uses, so
+        # a Codex-owned install never shells out to `hermes send`.
+        from radar.agents.providers import ProviderStateError, selected_provider
+
+        try:
+            provider = selected_provider("qa")
+        except ProviderStateError:
+            provider = "hermes"
+        if provider == "codex":
+            via_hermes = lambda _text: False
     via_bot_api = bot_api_transport if bot_api is None else bot_api
 
     delivered = True

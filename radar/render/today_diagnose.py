@@ -85,6 +85,7 @@ def diagnose_today(db: Any) -> dict[str, Any]:
                 qa_incomplete_ids.add(row["company_id"])
 
     pending = _pending_today(db, config_hash, withheld)
+    shortlist_eligibility = _shortlist_eligibility(db, config_hash, withheld)
 
     last_run = db.one(
         "SELECT started_at, finished_at, status, items_fetched, gated_out, "
@@ -94,6 +95,13 @@ def diagnose_today(db: Any) -> dict[str, Any]:
     reviewable = int(tiers.get("shortlist", 0)) + int(tiers.get("watchlist", 0))
 
     likely_causes: list[str] = []
+    if shortlist_eligibility["raw_companies"] and not shortlist_eligibility["qa_cleared"]:
+        likely_causes.append(
+            f"All {shortlist_eligibility['raw_companies']} raw shortlist companies are QA-withheld "
+            f"({shortlist_eligibility['rejected']} rejected; "
+            f"{shortlist_eligibility['incomplete']} incomplete). Raw scores are not publishable recommendations; "
+            "inspect shortlist_eligibility reasons rather than relaxing QA."
+        )
     if poisoned:
         likely_causes.append(
             "Fund Criteria last-good is poisoned (vehicle_key looks like "
@@ -162,6 +170,7 @@ def diagnose_today(db: Any) -> dict[str, Any]:
         "hermes_rejects_latest": hermes_rejected,
         # Reviewable score rows whose company QA withholds, by tier — what the
         # ping subtracts so it counts only cards Today will actually show.
+        "shortlist_eligibility": shortlist_eligibility,
         "qa_withheld": qa_held,
         "qa_incomplete": len(qa_incomplete_ids),
         # The same funnel limited to companies nobody has decided yet — what
@@ -172,6 +181,32 @@ def diagnose_today(db: Any) -> dict[str, Any]:
         "last_run": dict(last_run) if last_run else None,
         "likely_causes": likely_causes,
     }
+
+
+def _shortlist_eligibility(db, config_hash, withheld):
+    rows = db.query(
+        "SELECT DISTINCT c.id, c.canonical_name FROM company c JOIN score s ON s.company_id=c.id "
+        "WHERE s.tier='shortlist'" + (" AND s.config_hash=?" if config_hash else ""),
+        (config_hash,) if config_hash else (),
+    )
+    out = {"raw_companies": len(rows), "qa_cleared": 0, "rejected": 0, "incomplete": 0, "withheld": []}
+    for row in rows:
+        state = withheld.get(row["id"])
+        if state is None:
+            out["qa_cleared"] += 1
+            continue
+        out["rejected" if state == "reject" else "incomplete"] += 1
+        check = db.one(
+            "SELECT reason, summary, checked_at FROM today_check WHERE company_id=? "
+            "ORDER BY checked_at DESC, rowid DESC LIMIT 1", (row["id"],),
+        )
+        out["withheld"].append({
+            "company_id": row["id"], "company_name": row["canonical_name"], "qa_state": state,
+            "reason": check["reason"] if check else "not_checked",
+            "summary": check["summary"] if check else None,
+            "checked_at": check["checked_at"] if check else None,
+        })
+    return out
 
 
 def _pending_today(
@@ -221,6 +256,15 @@ def format_today_diagnosis(report: dict[str, Any]) -> str:
         f"Active scores  shortlist {tiers['shortlist']} · "
         f"watchlist {tiers['watchlist']} · reject {tiers['reject']}"
     )
+    eligibility = report.get("shortlist_eligibility")
+    if eligibility:
+        lines.append(
+            f"Shortlist companies: {eligibility['raw_companies']} raw · "
+            f"{eligibility['qa_cleared']} QA-cleared · {eligibility['rejected']} QA-rejected · "
+            f"{eligibility['incomplete']} incomplete (other Today rules still apply)"
+        )
+        for held in eligibility["withheld"]:
+            lines.append(f"  {held['company_name']}: {held['qa_state']} — {held['reason'] or 'stale or incomplete check'}")
     if report.get("config_hash"):
         lines.append(f"config_hash   {report['config_hash'][:12]}…")
     lines.append(

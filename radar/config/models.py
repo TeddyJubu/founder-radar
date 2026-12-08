@@ -276,6 +276,18 @@ class SourceConfig(BaseModel):
     use_browser: bool = False
 
 
+def unique_sources(sources: list[SourceConfig]) -> list[SourceConfig]:
+    unique: dict[str, SourceConfig] = {}
+    for source in sources:
+        previous = unique.get(source.key)
+        if previous is not None:
+            if source.model_dump(exclude={"note"}) != previous.model_dump(exclude={"note"}):
+                raise ValueError(f"conflicting duplicate source configuration: {source.key}")
+        else:
+            unique[source.key] = source
+    return list(unique.values())
+
+
 class Config(BaseModel):
     """The whole validated configuration, hashed for reproducibility."""
 
@@ -322,5 +334,6 @@ class Config(BaseModel):
             mode="json",
             exclude={"errors": True, "sources": {"__all__": {"note"}}},
         )
+        payload["sources"] = [s.model_dump(mode="json", exclude={"note"}) for s in unique_sources(self.sources)]
         blob = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(blob.encode()).hexdigest()[:16]

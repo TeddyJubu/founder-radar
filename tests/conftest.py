@@ -68,6 +68,11 @@ def _pin_golden_extractor():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _isolate_provider_selection(monkeypatch, tmp_path):
+    monkeypatch.setenv("RADAR_PROVIDER_STATE", str(tmp_path / "providers.json"))
+
+
 @pytest.fixture
 def db():
     """A migrated in-memory database. Fast enough to use per-test."""

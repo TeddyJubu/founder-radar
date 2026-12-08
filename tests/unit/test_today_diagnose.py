@@ -83,6 +83,31 @@ def test_why_today_cli_reports_poison(tmp_path, monkeypatch):
     assert "POISONED" in result.output or "poisoned" in result.output.lower()
 
 
+def test_shortlist_eligibility_reports_rejection_without_changing_scores(db):
+    cfg = default_config()
+    save_snapshot(db, cfg, is_last_good=True)
+    cid = store_company(db, C())
+    db.execute(
+        "INSERT INTO score(company_id,fund_key,vehicle_key,fund_fit_pct,coverage,discovery_edge,"
+        "priority,tier,explanation,config_hash,scorer_version,scored_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (cid, "dsw", "seis_fund", 80, 0.7, 70, 76, "shortlist", "raw score", cfg.hash(), "test", now_iso()),
+    )
+    db.execute(
+        "INSERT INTO today_check(company_id,snapshot_hash,verdict,reason,summary,checker,prompt_version,checked_at) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (cid, "test", "reject", "already_backed", "Recorded evidence of backing", "codex", "test", now_iso()),
+    )
+    before = [dict(r) for r in db.query("SELECT * FROM score")]
+    report = diagnose_today(db)
+    assert report["shortlist_eligibility"]["raw_companies"] == 1
+    assert report["shortlist_eligibility"]["qa_cleared"] == 0
+    assert report["shortlist_eligibility"]["rejected"] == 1
+    assert report["shortlist_eligibility"]["withheld"][0]["reason"] == "already_backed"
+    assert "QA-withheld" in " ".join(report["likely_causes"])
+    assert "QA-rejected" in format_today_diagnosis(report)
+    assert [dict(r) for r in db.query("SELECT * FROM score")] == before
+
+
 def test_doctor_fails_on_poisoned_fund_criteria(tmp_path, monkeypatch):
     from radar.store.db import Db
 

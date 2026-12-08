@@ -2078,6 +2078,9 @@ def make_handler(conn: sqlite3.Connection):
             elif self.path in ("/help", "/help.html", "/ops"):
                 self._send(200, (HERE / "help.html").read_bytes(),
                            "text/html; charset=utf-8")
+            elif urlsplit(self.path).path in ("/issues", "/issues.html"):
+                self._send(200, (HERE / "issues.html").read_bytes(),
+                           "text/html; charset=utf-8")
             elif self.path == "/tokens.css":
                 self._send(200, (HERE / "tokens.css").read_bytes(),
                            "text/css; charset=utf-8")

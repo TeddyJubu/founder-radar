@@ -233,6 +233,7 @@ def test_every_source_declares_the_track_the_ledger_gives_it():
         "startups_magazine": "A",
         "bdaily_regional": "A",
         "edinburgh_innovations": "A",
+        "newcastle_innovations": "A",
         "ucl_ventures": "A",
         "bethnal_green": "—",  # Every portfolio member has BGV equity investment.
         "carbon13": "A",

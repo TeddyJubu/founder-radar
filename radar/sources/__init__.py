@@ -65,6 +65,7 @@ TIER_2_MODULES: dict[str, str] = {
     "startups_magazine": "radar.sources.startups_magazine",
     "bdaily_regional": "radar.sources.bdaily_regional",
     "edinburgh_innovations": "radar.sources.edinburgh_innovations",
+    "newcastle_innovations": "radar.sources.newcastle_innovations",
     "ucl_ventures": "radar.sources.ucl_ventures",
     "bethnal_green": "radar.sources.bethnal_green",
     "carbon13": "radar.sources.carbon13",
@@ -174,6 +175,8 @@ class SourceRun:
     duration_ms: int = 0
     error: str | None = None
     warning: str | None = None
+    failure_kind: str | None = None
+    coverage: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -208,7 +211,9 @@ def enabled_adapters(cfg: Any, keys: Sequence[str] | None = None) -> list[Any]:
     rather than every registered adapter (including lagging portfolio dumps).
     """
     wanted = set(keys) if keys else None
-    configured = list(getattr(cfg, "sources", []) or [])
+    from radar.config.models import unique_sources
+
+    configured = unique_sources(list(getattr(cfg, "sources", []) or []))
     # A configured key that is not a registry key is a toggle that does nothing
     # and a health column that never fills — the `oxford_university_innovation`
     # vs `oxford_innovation` bug. Surface it in the log instead of staying
@@ -264,11 +269,13 @@ def fetch_all(
     db = db if db is not None else ctx.db
     adapters = list(adapters) if adapters is not None else enabled_adapters(ctx.config, keys)
     result = FetchResult()
+    discovery_pointers = []
 
     for adapter in adapters:
         key = getattr(adapter, "key", adapter.__class__.__name__)
         started = time.monotonic()
         status, error, got = "ok", None, []
+        failure_kind = None
         budget_warnings, skipped_warnings = [], []
         try:
             got = list(adapter.fetch(ctx))
@@ -276,6 +283,9 @@ def fetch_all(
             if fingerprint and db is not None:
                 check_fingerprint(db, key, fingerprint)
             from radar.sources._article import SKIPPED, hydrate_articles
+            if key == "bdaily_regional":
+                from radar.sources.corroboration import MAX_POINTERS
+                discovery_pointers = got[:MAX_POINTERS]
             got, article_failures = hydrate_articles(got, ctx, kind=getattr(adapter, "kind", ""))
             budget_warnings = [f for f in article_failures if f.startswith("budget:")]
             skipped_warnings = [f for f in article_failures if f.startswith(SKIPPED)]
@@ -284,16 +294,20 @@ def fetch_all(
                 if not f.startswith("budget:") and not f.startswith(SKIPPED)]
             if failures:
                 status, error = "degraded", "; ".join(failures)
+                failure_kind = "http_blocked" if any("HTTP 403" in f or "HTTP 429" in f for f in failures) else "partial_coverage"
 
         except LayoutChanged as exc:
             status, error, got = "layout_changed", str(exc), []
+            failure_kind = "layout_changed"
         except SourceBlocked as exc:
             # The site answered but refused the crawler (401/403/429/451) —
             # degraded, not failed: a block is usually fixable by allowlisting
             # and, left alone, is the early warning for a quietly dying source.
             status, error = "degraded", str(exc)
+            failure_kind = "http_blocked"
         except SourceError as exc:
             status, error = "failed", str(exc)
+            failure_kind = "source_error"
         except Exception as exc:                         # noqa: BLE001 — isolation
             from radar.fetch.http import RobotsDenied
 
@@ -301,12 +315,17 @@ def fetch_all(
                 # Same posture as SourceBlocked: non-overridden robots denials
                 # must not hard-fail the morning run.
                 status, error = "degraded", str(exc)
+                failure_kind = exc.reason
             else:
                 status, error = "failed", f"{type(exc).__name__}: {exc}"
+                failure_kind = "fetch_error"
 
+        if error and failure_kind:
+            error = f"[{failure_kind}] {error}"
         elapsed = int((time.monotonic() - started) * 1000)
         run = SourceRun(key=key, status=status, items=len(got),
-                        duration_ms=elapsed, error=error)
+                        duration_ms=elapsed, error=error, failure_kind=failure_kind,
+                        coverage=list(getattr(adapter, "last_coverage", []) or []))
 
         if db is not None:
             # `degraded` is its own health status, preserved through to the
@@ -330,6 +349,11 @@ def fetch_all(
                     (run_id, key, status, len(got), elapsed, error),
                 )
 
+        coverage_note = getattr(adapter, "coverage_note", None)
+        if coverage_note:
+            run.warning = "; ".join(filter(None, [run.warning, coverage_note]))
+        if status == "ok" and not got and not run.warning:
+            run.warning = "Fetch succeeded; no new eligible records (may be unchanged or quiet)"
         if budget_warnings:
             budget_note = f"Article budget reached; {len(budget_warnings)} excerpts withheld"
             run.warning = "; ".join(filter(None, [run.warning, budget_note]))
@@ -340,6 +364,14 @@ def fetch_all(
         result.sources.append(run)
         result.items.extend(got)
 
+    if discovery_pointers:
+        from radar.sources.corroboration import match_discovery_pointers
+        result.items, matched = match_discovery_pointers(result.items, discovery_pointers, db=db)
+        source = result.source("bdaily_regional")
+        if source:
+            note = (f"{matched}/{len(discovery_pointers)} feed headlines have matching dated coverage "
+                    "in other fetched sources; unmatched excerpts remain withheld")
+            source.warning = "; ".join(filter(None, [source.warning, note]))
     return result
 
 

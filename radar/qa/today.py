@@ -76,6 +76,7 @@ def _hermes_timeout() -> float:
 # incomplete instead of hanging a 3600 s unit on a dead subagent.
 MAX_CONSECUTIVE_FAILURES = 3
 REVIEWABLE = ("shortlist", "watchlist")
+MODEL_CHECKERS = frozenset({"hermes", "codex"})
 TRACK_A = ("news", "grant", "spinout", "accelerator")
 VENTURE_SIGNAL_KINDS = (
     "share_issue", "grant_award", "spinout", "press", "news", "competition_win",
@@ -285,6 +286,9 @@ class TodayQaReport:
     incomplete: int = 0
     # Candidates ranked below QA_LIMIT: withheld until a later completed check.
     uncovered: int = 0
+    checker_name: str | None = None
+    model_used: bool = False
+    review_providers: list[str] = field(default_factory=list)
     hermes_failures: int = 0
     # True only when Hermes was the checker AND no card was left incomplete —
     # "a checker was selected" is not the same as "the check happened".
@@ -591,11 +595,85 @@ def _refresh_hermes_acl() -> None:
         pass
 
 
+def agent_provider() -> str:
+    """`RADAR_AGENT_PROVIDER`: hermes (default) or codex. Unknown → hermes."""
+    from radar.agents.providers import selected_provider
+
+    raw = (selected_provider(kind="qa") or "hermes").strip().lower()
+    if raw not in MODEL_CHECKERS:
+        if raw and raw != "hermes":
+            log.warning("RADAR_AGENT_PROVIDER=%r is not hermes|codex; using hermes", raw)
+        return "hermes"
+    return raw
+
+
+def _codex_parts() -> tuple[Any, Any, Any] | None:
+    """The shared Codex runner, or None when radar.agents.codex is absent."""
+    try:
+        from radar.agents.codex import (
+            CodexRunner, CodexUnavailable, resolve_codex_binary,
+        )
+    except ImportError as exc:
+        log.warning("codex provider selected but radar.agents.codex is missing: %s", exc)
+        return None
+    return CodexRunner, CodexUnavailable, resolve_codex_binary
+
+
+class CodexSubagent:
+    """Today QA through the shared Codex runner instead of `hermes chat`.
+
+    Same prompt and VERDICT contract as `HermesSubagent`; every failure to get
+    an answer raises `HermesUnavailable` so the pipeline's one failure mode —
+    record `incomplete`, never pass — is unchanged.
+    """
+
+    name = "codex"
+
+    def __init__(
+        self,
+        *,
+        binary: str | None = None,
+        timeout: float | None = None,
+        runner: Any | None = None,
+    ) -> None:
+        self._binary = binary
+        self.timeout = _hermes_timeout() if timeout is None else timeout
+        self._runner = runner
+
+    def review(self, card: TodayCard) -> TodayCheckResult:
+        text = self._run(build_user_prompt(card))
+        return parse_verdict(text, checker=self.name)
+
+    def _run(self, prompt: str) -> str:
+        parts = _codex_parts()
+        if parts is None:
+            raise HermesUnavailable("radar.agents.codex is not importable")
+        CodexRunner, CodexUnavailable, resolve_codex_binary = parts
+        binary = self._binary or resolve_codex_binary()
+        if not binary:
+            raise HermesUnavailable("codex binary not on PATH")
+        try:
+            return CodexRunner(
+                timeout=self.timeout, binary=binary, runner=self._runner,
+            ).run(prompt, schema=None, allow_tools=False, allow_web_search=True)
+        except CodexUnavailable as exc:
+            raise HermesUnavailable(f"codex: {exc}") from exc
+
+
 def build_today_checker(*, checker: TodayChecker | None = None) -> TodayChecker | None:
     """Production default: Hermes when the binary exists, otherwise None."""
     if checker is not None:
         return checker
     if os.environ.get("TODAY_QA", "1") in {"0", "false", "no"}:
+        return None
+    if agent_provider() == "codex":
+        parts = _codex_parts()
+        if parts is None:
+            return None
+        _, _, resolve_codex_binary = parts
+        binary = resolve_codex_binary()
+        if binary:
+            return CodexSubagent(binary=binary)
         return None
     binary = resolve_hermes_binary()
     if binary:
@@ -745,7 +823,7 @@ def qa_state(db: Any, company_id: str) -> str | None:
                         ((cards[0].verify_url or cards[0].source_url or "").split("#", 1)[0],))
         except sqlite3.OperationalError:
             link = None
-        if not link and row["checker"] == "hermes":
+        if not link and row["checker"] in MODEL_CHECKERS:
             return "incomplete"
         if link:
             expired = datetime.fromisoformat(link["expires_at"]) <= datetime.now(timezone.utc)
@@ -1284,7 +1362,11 @@ def run_today_qa(
 
     rules_only = active is None and rules_only_mode(use_hermes=use_hermes)
     is_hermes = bool(active is not None and getattr(active, "name", "") == "hermes")
-    if source_verifier is None and (checker is None or isinstance(active, HermesSubagent)):
+    agent_label = getattr(active, "name", None) or agent_provider()
+    agent_label = agent_label.capitalize()
+    report.checker_name = getattr(active, "name", None)
+    if source_verifier is None and (checker is None or isinstance(
+            active, (HermesSubagent, CodexSubagent))):
         from radar.qa.provenance import verify_source
         source_verifier = verify_source
     # Completed current approvals remain in the report, but never spend the
@@ -1304,7 +1386,7 @@ def run_today_qa(
         report.warnings.append(
             "today QA: rules only by request — no model check"
             if rules_only else
-            "today QA: Hermes not available — cards left unchecked (incomplete)"
+            f"today QA: {agent_label} not available — cards left unchecked (incomplete)"
         )
 
     consecutive = 0
@@ -1315,8 +1397,8 @@ def run_today_qa(
         try:
             result = check_one(
                 db, card, checker=live, rules_only=rules_only,
-                unavailable=("Hermes abandoned after repeated failures"
-                             if abandoned else "Hermes unavailable"),
+                unavailable=(f"{agent_label} abandoned after repeated failures"
+                             if abandoned else f"{agent_label} unavailable"),
                 source_verifier=source_verifier,
             )
         except Exception as exc:  # noqa: BLE001 - one company, not the run
@@ -1336,11 +1418,13 @@ def run_today_qa(
                     abandoned = True
                     report.warnings.append(
                         f"today QA: {consecutive} checks in a row failed — "
-                        "abandoning Hermes; remaining cards left incomplete"
+                        f"abandoning {agent_label}; remaining cards left incomplete"
                     )
             continue
 
         report.checked += 1
+        if result.checker in MODEL_CHECKERS and result.checker not in report.review_providers:
+            report.review_providers.append(result.checker)
         if hit:
             report.cached += 1
         elif live is not None and result.checker != "rules":
@@ -1357,6 +1441,8 @@ def run_today_qa(
     unfinished_here = report.incomplete
     report.incomplete += report.uncovered
     report.hermes_used = bool(is_hermes and report.incomplete == 0)
+    report.model_used = bool(report.review_providers and report.incomplete == 0)
+    report.review_providers.sort()
     if unfinished_here:
         # Only the cards this pass tried: `report.cards` excludes the ones
         # below the limit, which have their own line ("61 of 24" read as a bug).
@@ -1378,7 +1464,9 @@ def run_today_qa(
 
 
 __all__ = [
+    "CodexSubagent",
     "HermesSubagent",
+    "MODEL_CHECKERS",
     "HermesUnavailable",
     "InvalidVerdict",
     "MAX_CONSECUTIVE_FAILURES",
@@ -1390,6 +1478,7 @@ __all__ = [
     "TodayChecker",
     "TodayQaError",
     "TodayQaReport",
+    "agent_provider",
     "build_today_checker",
     "build_user_prompt",
     "cached_check",

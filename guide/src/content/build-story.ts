@@ -87,4 +87,11 @@ export const buildPhases: BuildPhase[] = [
     easy: "Use it every morning with the scout until everyone trusts the list.",
     technical: "Five consecutive unattended runs; median age <24 months; ≥70% worth contacting.",
   },
+  {
+    id: "p10",
+    phase: "10",
+    title: "Optional Codex replacement — not live yet",
+    easy: "We are adding a different AI helper. The company rules, scores and saved choices stay the same. The new helper must pass safety checks before it takes over. The new Telegram bot handles commands, not a full conversation.",
+    technical: "Opt-in LLM_PROVIDER=codex extraction and RADAR_AGENT_PROVIDER=codex card/publish QA share a non-interactive runner. A standalone Telegram gateway calls the existing CLI. Hermes remains the default; production auth, OS-level read isolation, comparison runs and cutover are pending. See the ops guide before enabling either backend.",
+  },
 ]

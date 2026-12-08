@@ -167,7 +167,9 @@ def blocked_sources(db, *, checks: int = 2) -> list[tuple[str, int]]:
             continue
         streak = 0
         for row in group:                       # newest first
-            streak = streak + 1 if row["status"] == "degraded" else 0
+            if row["status"] != "degraded":
+                break
+            streak += 1
         if streak >= checks:
             out.append((key, streak))
     return out

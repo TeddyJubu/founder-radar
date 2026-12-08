@@ -535,6 +535,8 @@ DEFAULT_SOURCES = [
     # so Today is not grant-dominated. Adapters are registered and fixture-tested.
     SourceConfig(key="sheffield", track="A", note="Sheffield commercialisation news"),
     SourceConfig(key="edinburgh_innovations", track="A", note="Edinburgh Innovations news"),
+    SourceConfig(key="newcastle_innovations", track="A",
+                 note="Official Newcastle Innovations news; HQ and spinout status require article evidence"),
     SourceConfig(key="carbon13", track="A", note="Carbon13 climate venture builder"),
     SourceConfig(key="bethnal_green", track="A",
                  note="Denylist — Bethnal Green Ventures portfolio companies are already invested"),

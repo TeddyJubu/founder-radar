@@ -65,6 +65,9 @@ class RobotsCache:
             return True
         return bool(entry.parser.can_fetch(url, agent))
 
+    def denial_reason(self, url: str) -> str:
+        return "robots_unavailable" if not self._entry(url).reachable else "robots_policy"
+
     def crawl_delay(self, url: str, agent: str) -> float:
         entry = self._entry(url)
         if entry.parser is None:

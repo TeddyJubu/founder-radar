@@ -1,0 +1,69 @@
+[Unit]
+# Prepared for the Codex-only migration — NOT installed by deploy/install.sh.
+# The restricted founder-radar bridge profile (CODEX_TELEGRAM_PROFILE=
+# founder-radar inside integrations/codex-telegram/plugin) long-polls
+# Telegram itself, routes explicit owner commands to the action broker over
+# its peer-UID-authenticated Unix socket, and serves /chat through the
+# tool-free Codex conversation sidecar. It runs as its OWN unprivileged OS
+# identity — never as radar — and is denied all Radar data, credentials and
+# the Sheet/database paths below.
+#
+# To arm (manual, only with coordinated single-poller cutover):
+#   1. provision a dedicated user/group (e.g. radarbridge), grant that group
+#      traversal on /var/lib/founder-radar-broker (0710 radar:<bridge-gid>)
+#   2. sign the bridge identity into its own Codex home
+#      (/var/lib/founder-radar-bridge/codex) — NOT radar's CODEX_HOME
+#   3. write /etc/founder-radar/telegram-bridge.conf with
+#      CODEX_TELEGRAM_PROFILE=founder-radar, RADAR_BRIDGE_OWNER_ID,
+#      RADAR_BRIDGE_BOT_ID, RADAR_BRIDGE_BOT_TOKEN, RADAR_BROKER_SOCKET,
+#      RADAR_BROKER_UID, RADAR_CONVERSATION_SIDECAR, and optionally
+#      RADAR_CONVERSATION_CODEX_HOME and RADAR_BRIDGE_MUTATIONS=1
+#      (mutations stay OFF unless separately approved)
+#   4. stop the Hermes/gateway poller first — never run two pollers — then
+#      touch /etc/founder-radar/telegram-bridge.enabled
+Description=UK Founder Radar restricted Telegram bridge (Codex profile)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/founder-radar/telegram-bridge.enabled
+ConditionPathExists=/etc/founder-radar/telegram-bridge.conf
+
+[Service]
+Type=simple
+User=radarbridge
+Group=radarbridge
+WorkingDirectory=/
+EnvironmentFile=/etc/founder-radar/telegram-bridge.conf
+Environment=TZ=Europe/London
+ExecStart=/usr/local/bin/founder-radar-bridge
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=30
+MemoryMax=512M
+Nice=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# Explicit filesystem denial: Radar app data, database, Codex auth home,
+# broker journal, Hermes config and all operator dotenv files.
+InaccessiblePaths=/opt/founder-radar/data /opt/founder-radar/.env \
+    /var/lib/founder-radar-codex /var/lib/founder-radar-broker/journal \
+    /home/aryan/.hermes /etc/founder-radar/action-broker.conf \
+    /var/lib/founder-radar-conversation /etc/founder-radar/telegram-bridge.conf
+StateDirectory=founder-radar-bridge
+StateDirectoryMode=0700
+ProtectProc=invisible
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/founder-radar-bridge
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

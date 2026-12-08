@@ -31,3 +31,7 @@ data/
 *.db-wal
 *.db-shm
 backups/
+
+# local agent/ops state and nested eval checkout — never commit
+.devin/
+integrations/

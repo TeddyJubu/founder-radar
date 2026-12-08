@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Issues — UK Founder Radar</title>
+<style>
+body { margin: 0; background: var(--bg, #f5f5f7); color: var(--label, #18202a); font: 16px/1.6 var(--sans, system-ui); }
+main { max-width: 1000px; margin: auto; padding: 32px 20px 64px; }
+header, nav, .summary { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+header { justify-content: space-between; border-bottom: 1px solid var(--separator, #ddd); padding-bottom: 20px; }
+a { color: var(--blue, #175cd3); text-underline-offset: 3px; }
+h1 { margin: 0; font-size: 32px; letter-spacing: -.03em; }
+h2 { font-size: 21px; margin: 0 0 10px; }
+h3 { font-size: 17px; margin: 20px 0 6px; }
+p { margin: 8px 0; }
+.muted { color: var(--label-2, #555); }
+.banner, article, .summary > div { background: var(--bg-3, white); border: 1px solid var(--separator, #ddd); border-radius: 16px; padding: 22px; }
+.banner { margin: 24px 0; border-left: 5px solid #b7791f; }
+.summary { align-items: stretch; margin: 24px 0; }
+.summary > div { flex: 1 1 180px; }
+.summary strong { display: block; font-size: 26px; }
+article { margin: 16px 0; }
+.badge { display: inline-block; border-radius: 20px; padding: 3px 10px; background: #fff1d6; color: #754600; font-size: 13px; font-weight: 650; margin-bottom: 10px; }
+.status { background: #e8f5ed; color: #185b36; }
+.note { border-left: 3px solid var(--separator, #bbb); padding-left: 16px; }
+li { margin: 8px 0; }
+footer { margin-top: 30px; }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Issues</h1><nav aria-label="Main navigation"><a href="/">Today</a><a href="/dashboard">Dashboard</a><a href="/admin">Control room</a><a href="/kept">Kept</a></nav></header>
+<p class="muted">Updated <time datetime="2026-12-08">8 December 2026</time> · Manually maintained, not live monitoring.</p>
+<section class="banner" aria-label="Overall health">
+<h2>Repairs deployed; discovery coverage still has gaps</h2>
+<p>The pipeline and website are operational. Repaired discovery paths passed a controlled, non-publishing validation. Duplicate feeds and incorrect run counters have since been fixed and deployed. This does not mean every source is accessible or that more companies are ready to recommend.</p>
+<p><a href="#implementation">What changed and its effect</a> · <a href="#validation">Validation results</a> · <a href="#remaining">What remains</a> · <a href="#next-steps">Next steps</a></p>
+</section>
+<section class="summary" aria-label="Verified checks">
+<div><strong>1,783</strong>Offline unit tests passed<br><span class="muted">15 live tests excluded</span></div>
+<div><strong>28</strong>Unique enabled source keys<br><span class="muted">Previously 31 entries due to three duplicates</span></div>
+<div><strong>13</strong>Visible watchlist cards preserved<br><span class="muted">Same card order and QA hashes after cleanup</span></div>
+</section>
+
+<section id="implementation" aria-labelledby="deployed-heading">
+<h2 id="deployed-heading">Deployed repairs</h2>
+<article id="feed-duplicates" data-state="fixed">
+<span class="badge status">Fixed and deployed</span><h2>Duplicate feed entries</h2>
+<p><strong>Changed:</strong> Removed three identical duplicate feed entries from active stored configuration. Loading, saving, hashing and selecting sources now deduplicate by source key. Conflicting URLs, enablement or access settings fail closed instead of silently selecting one.</p>
+<p><strong>Effect:</strong> The same feed will not be fetched twice under the same key, avoiding redundant work and inflated raw item counts. This is configuration cleanup, not a reduction from 31 independent sources: there were already only 28 unique enabled keys.</p>
+<p><strong>Preserved:</strong> Existing score values, timestamps, QA records and user decisions. The configuration identity was updated without recalculating scores; the same 13 cards and QA hashes remain. The Sheet itself was not edited or accessed; future loads also deduplicate repeated rows.</p>
+</article>
+<article id="run-counters" data-state="fixed">
+<span class="badge status">Fixed and deployed</span><h2>Accurate per-run reporting</h2>
+<p><strong>Changed:</strong> Company creation and merge totals now describe the individual run, not every company created that day. Extraction completion attempts are counted, including retries and failures, but not cache hits or separate Today QA calls. Results now return the actual run ID, including for tracing failed runs.</p>
+<p><strong>Effect:</strong> A run can be audited against its real activity. Validation exposed 52 successful extraction calls where the old summary said zero, and 13 genuinely new company records where the old daily-total calculation said 18.</p>
+<p><strong>Limit:</strong> These fixes apply going forward. Historical run logs were not rewritten, and no additional live scan was forced to exercise the new counters. Offline regression tests cover repeated runs, caching, retries, failures, partial work and run IDs.</p>
+</article>
+<article id="conception-x" data-state="fixed">
+<span class="badge status">Fixed; healthy in validation</span><h2>Conception X</h2>
+<p><strong>Changed:</strong> Switched to the working official www hostname while retaining robots checks and stable company identities.</p>
+<p><strong>Effect:</strong> Research-led cohort discovery is accessible again. Validation retained a snapshot of 24 known companies and returned zero new entries because the listing was unchanged, not because access failed.</p>
+<p><strong>Limit:</strong> Those 24 records do not establish completeness of the full programme portfolio.</p>
+</article>
+<article id="edinburgh" data-state="fixed">
+<span class="badge status">Fixed; healthy in validation</span><h2>Edinburgh Innovations</h2>
+<p><strong>Changed:</strong> Repaired story-link selection, added an empty-result guard, and replaced cosmetic CSS fingerprinting with a selector/date extraction contract.</p>
+<p><strong>Effect:</strong> University announcements can enter discovery again without routine styling changes falsely quarantining the source. Validation returned 11 usable stories; one page was skipped under the noindex/readable-article policy.</p>
+</article>
+<article id="newcastle" data-state="verified">
+<span class="badge status">Added and validated</span><h2>Newcastle Innovations</h2>
+<p><strong>Changed:</strong> Added an official listing and article reader as a default discovery source.</p>
+<p><strong>Effect:</strong> Adds independent North East coverage while the regional aggregators are blocked. Validation returned 20 usable stories; 30 further excerpts were withheld by the article budget and were not fully read in that run.</p>
+<p><strong>Limit:</strong> University affiliation does not establish a company's headquarters, age or spinout status. Newcastle is not a complete replacement for Durham or the regional sources.</p>
+</article>
+<article id="portfolios" data-state="verified">
+<span class="badge status">Resilience deployed; Mercia pagination validated</span><h2>Outward and Mercia portfolio refreshes</h2>
+<p><strong>Changed:</strong> Added per-fund refresh health and persistent last-good exclusions. A blocked or changed page must not erase known exclusions. Mercia follows bounded, robots-permitted public pagination with same-route redirect and total-count checks.</p>
+<p><strong>Effect:</strong> Better filtering of already-backed companies and clearer stale-coverage warnings. Validation retrieved 424 Mercia records across all 14 pages of the published filtered listing using ordinary HTTP. The portfolio adapter returned 625 records overall; these are exclusion evidence, not startup leads.</p>
+<p><strong>Limit:</strong> A complete published filtered listing is not every investment. Validation used a separate database; it did not warm the production exclusion cache. The next normal scheduled refresh still needs to be observed.</p>
+</article>
+<article id="diagnostics" data-state="fixed">
+<span class="badge status">Fixed and deployed</span><h2>Monitoring and shortlist clarity</h2>
+<p><strong>Changed:</strong> Diagnostics distinguish robots-policy denial, robots unavailability, HTTP blocks, layout changes, quiet sources and partial/cached coverage. A healthy observation ends the consecutive-block streak. Shortlist reporting separates raw scores, QA-cleared, rejected and incomplete outcomes.</p>
+<p><strong>Effect:</strong> A source that is unchanged is not confused with a broken parser. A completed run with degraded-source warnings is not proof of complete coverage. A heartbeat alert is not by itself evidence of a missed scan, and a raw shortlist score is not a publishable recommendation.</p>
+</article>
+</section>
+
+<article id="validation" data-state="verified">
+<span class="badge status">Controlled validation completed</span><h2>What was actually verified</h2>
+<p>The normal fetch, extraction, resolution, enrichment, scoring and Today QA stages ran against a <strong>private database copy</strong>. The run completed without a fatal error, with the known degraded-source warnings.</p>
+<ul>
+<li><strong>1,134 raw items fetched,</strong> including 625 records from the portfolio exclusion adapter. Item counts are not counts of new startups.</li>
+<li><strong>52 successful Codex extraction calls;</strong> 55 usable extraction records. These are separate measures, not new-company totals.</li>
+<li><strong>83 companies enriched</strong> using 436 of the configured 500-request budget. This was not a complete historical enrichment backfill.</li>
+<li><strong>13 selected watchlist cards passed fresh Codex QA,</strong> with no cached passes, incomplete checks or uncovered selected cards.</li>
+<li><strong>13 new company records in the copy:</strong> 9 had a best-tier rules rejection; 4 were watchlist candidates held back by missing evidence. Three need age/stage evidence and one needs verified UK status. <strong>No new publishable recommendations</strong> resulted.</li>
+<li>Validation had <strong>no Telegram delivery</strong>, <strong>no Sheet writes</strong>, no recommendation publication and no decision changes. Production database fingerprints matched before and after that validation.</li>
+</ul>
+<p><strong>Later cleanup:</strong> The separately authorized duplicate-feed repair changed only active configuration and score identity metadata, not score values or timestamps. All other tables, including decisions, QA and run history, were unchanged. Backups and a rollback-tested rehearsal preceded the live repair.</p>
+<p><strong>Verification:</strong> 1,783 offline unit tests passed; 15 live tests were excluded. Production doctor passed, deployed module checksums matched, and web, daily timer and existing gateway checks passed after deployment.</p>
+</article>
+
+<section id="remaining" aria-labelledby="remaining-heading">
+<h2 id="remaining-heading">Still blocked or incomplete</h2>
+<article id="northern-accelerator" data-state="blocked">
+<span class="badge">Open · HTTP access blocked</span><h2>Northern Accelerator</h2>
+<p><strong>Evidence:</strong> The API and official RSS fallback remain blocked; validation recorded HTTP 403. A bounded ordinary-browser probe also encountered LiteSpeed Bot Verification.</p>
+<p><strong>Impact:</strong> Incomplete North East university spinout coverage despite the new Newcastle source.</p>
+<p><strong>Next:</strong> Seek supported publisher access or a permitted official feed; evaluate independent university announcements rather than repeatedly retrying the refusal.</p>
+</article>
+<article id="bdaily" data-state="blocked">
+<span class="badge">Open · Article access blocked</span><h2>Bdaily North East</h2>
+<p><strong>Evidence:</strong> RSS is reachable, but article bodies remain HTTP-blocked. The ordinary-browser probe encountered a Cloudflare challenge.</p>
+<p><strong>Mitigation:</strong> A bounded fallback matches dated headlines only against full-text articles already retrieved elsewhere. In validation it matched <strong>0 of 13 headlines</strong>; it did not restore those leads. Unmatched excerpts remain withheld, with a bounded follow-up queue.</p>
+<p><strong>Impact and next step:</strong> Regional discovery still loses evidence. Obtain supported full-content access or independently verify original company/university announcements; do not promote RSS snippets into verified facts.</p>
+</article>
+<article id="durham" data-state="blocked">
+<span class="badge">Open · Not enabled</span><h2>Durham coverage</h2>
+<p><strong>Evidence:</strong> Earlier bounded HTTP and ordinary-browser tests received CloudFront HTTP 403 from official pages. Durham was not enabled or exercised in the controlled pipeline run.</p>
+<p><strong>Impact and next step:</strong> Direct university coverage remains incomplete. Find a verified, permitted feed, export or official announcement route before enabling an adapter. Newcastle does not fully replace it.</p>
+</article>
+<article id="ukri" data-state="blocked">
+<span class="badge">Open · Access-policy clarification needed</span><h2>UKRI Gateway to Research</h2>
+<p><strong>Evidence:</strong> UKRI documents a v3 API, but the crawler's current robots policy denies the API route. Validation correctly labelled this as robots-policy denial, not a parser failure.</p>
+<p><strong>Impact:</strong> Grant evidence coverage is reduced, not absent: the separate Innovate UK source returned 57 items in validation.</p>
+<p><strong>Next:</strong> Clarify permitted automated v3 use or evaluate a permitted official export. No robots override was enabled; changing browser tools does not resolve this policy conflict. Grant evidence should not dominate the discovery mix.</p>
+</article>
+<article id="shortlist" data-state="limited">
+<span class="badge">Correctly withheld · Evidence follow-up remains</span><h2>Why there are still no publishable shortlist companies</h2>
+<p>The two raw shortlist companies remain <strong>QA-withheld</strong> under recorded rejections for already-backed status and liquidation. Those decisions were not relaxed, overwritten or re-run merely to fill the list.</p>
+<p><strong>Effect:</strong> Source recovery does not automatically create suitable recommendations. The four new watchlist records held in validation need evidence before they can be reconsidered; they were not promoted into production. Some wider historical records also remain unverified.</p>
+<p><strong>Next:</strong> Verify missing age/stage and UK evidence through permitted sources, then apply the existing deterministic rules and QA. Unknown facts must stay unknown until supported.</p>
+</article>
+<article id="coverage-limits" data-state="limited">
+<span class="badge">Open · Coverage and acceptance limits</span><h2>What the repairs do not yet prove</h2>
+<ul>
+<li>The next normal scheduled production run must still demonstrate successful source refreshes, complete Mercia pagination, correct new counters and the usual pre-publication QA. No extra production discovery scan was forced after the fixes.</li>
+<li>Article budgets and noindex/no-body skips intentionally withhold some material. Complete Conception X programme coverage and exhaustive investor coverage have not been established.</li>
+<li>Ordinary-browser probes blocked third-party requests and POSTs. They were not unrestricted challenge-completion tests and do not prove every browser client fails. No automatic browser, CAPTCHA solver or robots bypass was enabled.</li>
+</ul>
+</article>
+</section>
+
+<section id="next-steps" aria-labelledby="repair-order">
+<h2 id="repair-order">Next steps, in order</h2>
+<ol>
+<li><strong>Observe the next scheduled production run.</strong> Verify repaired source health, portfolio exclusions, per-run counters and QA without weakening any gate.</li>
+<li><strong>Verify the evidence-held candidates.</strong> Resolve age/stage and UK uncertainty before considering them recommendations.</li>
+<li><strong>Recover permitted regional access.</strong> Pursue supported Bdaily/Northern Accelerator access and a verified Durham source, retaining independent official coverage.</li>
+<li><strong>Resolve UKRI policy separately.</strong> Integrate a documented API or export only when permitted access is established.</li>
+<li><strong>Review coverage limits.</strong> Assess article budgets and published-list completeness using measured coverage, not larger raw item counts.</li>
+</ol>
+</section>
+<section class="note" aria-labelledby="limits-heading">
+<h2 id="limits-heading">Verification limits</h2>
+<p>This is a dated repair report, not a live status feed or a claim that every source is healthy. The controlled run did not exercise interactive authenticated browser workflows, real Telegram review actions or Google Sheet writes. It is not complete Telegram migration or retirement acceptance. Previously deferred product choices, including the remaining-count display and fund balancing, were not changed.</p>
+<p>This public page contains status and aggregate outcomes only. Company review data, account details and private operational records are not published here. Today, Kept, Control room and APIs remain protected.</p>
+</section>
+<footer class="muted">Publishing this status update does not run discovery, publish recommendations, send a digest, change providers or alter company decisions. Fixed issues above are current outcomes, not unresolved historical findings.</footer>
+</main>
+</body>
+</html>

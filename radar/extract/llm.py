@@ -497,6 +497,64 @@ class HermesLLM:
                            raw_text=text[start:end + 1])
 
 
+class CodexLLM:
+    """Extraction through the local Codex CLI (`codex exec`).
+
+    Same seat on the provider seam as `HermesLLM`, but talks to Codex
+    directly rather than through the operator's Hermes gateway: a ChatGPT
+    sign-in in `CODEX_HOME` is all it needs, no API key and no Hermes ACL
+    dance. Each article is one sandboxed `codex exec` — read-only, approvals
+    never, ephemeral session, every model-visible tool disabled
+    (`allow_tools=False`: no shell, no web search), output schema enforced
+    CLI-side via `--output-schema`. `CodexUnavailable` becomes `ProviderDown` (the caller
+    falls back); an answer that is not the agreed record is
+    `InvalidModelJSON`.
+    """
+
+    def __init__(
+        self,
+        model_id: str = "codex",
+        *,
+        binary: str | None = None,
+        timeout: float = 120,
+        runner: Any | None = None,
+    ) -> None:
+        self.model_id = model_id
+        if runner is not None and hasattr(runner, "run"):
+            self._codex = runner
+        else:
+            from radar.agents.codex import CodexRunner
+            self._codex = CodexRunner(timeout=timeout, binary=binary, runner=runner)
+
+    def complete(self, *, key: str, system: str, user: str) -> LLMResponse:
+        from radar.agents.codex import CodexUnavailable
+
+        prompt = (
+            system
+            + "\n\nYour JSON output MUST match this exact schema — the same key "
+            "names, the same types, no extra keys, no omitted required keys.\n"
+            + json.dumps(llm_json_schema(), sort_keys=True)
+            + "\n\nDo not use any tools. Reply with the JSON object only.\n\n"
+            + user
+        )
+        try:
+            text = self._codex.run(
+                prompt, schema=llm_json_schema(), allow_tools=False
+            )
+        except CodexUnavailable as exc:
+            raise ProviderDown(str(exc)) from exc
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip()).strip()
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise InvalidModelJSON("codex answered without a JSON object")
+        try:
+            payload = json.loads(text[start:end + 1])
+        except json.JSONDecodeError as exc:
+            raise InvalidModelJSON(f"not JSON: {exc}") from exc
+        return LLMResponse(payload=payload, model_id=self.model_id,
+                           raw_text=text[start:end + 1])
+
+
 class FallbackLLM:
     """Primary client first; the secondary when the primary cannot answer.
 
@@ -547,11 +605,21 @@ def build_llm(
     mode, not an error (README: "with no LLM_API_KEY the system falls back to
     a deterministic heuristic extractor").
     """
-    provider = (provider or os.environ.get("LLM_PROVIDER") or "anthropic").lower()
+    from radar.agents.providers import selected_provider
+
+    provider = (provider or selected_provider("extraction")).lower()
     if provider == "hermes":
         # Aryan's ChatGPT plan via Hermes; an OpenAI-format gateway configured
         # with LLM_API_KEY (+ LLM_MODEL / LLM_BASE_URL) is the fallback.
         primary = HermesLLM()
+        key = api_key or os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
+        if not key:
+            return primary
+        return FallbackLLM(primary, OpenAILLM(
+            model_id or os.environ.get("LLM_MODEL") or "gpt-4o-mini",
+            api_key=key, base_url=base_url))
+    if provider == "codex":
+        primary = CodexLLM()
         key = api_key or os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
         if not key:
             return primary

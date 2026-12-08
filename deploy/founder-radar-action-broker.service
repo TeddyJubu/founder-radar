@@ -1,0 +1,53 @@
+[Unit]
+# Prepared for the Codex-only migration — NOT installed by deploy/install.sh.
+# The local action broker (radar/notify/action_broker.py) serves typed Radar
+# actions to a future hardened Telegram bridge over a peer-UID-authenticated
+# Unix socket. It must run as the Radar service user; the bridge gets its own
+# non-root OS identity, provisioned separately before this unit is armed.
+#
+# To arm (manual, after the bridge identity exists):
+#   1. provision the bridge user/group, /var/lib/founder-radar-broker
+#      (owner radar, group <bridge-gid>, mode 0710 — the broker verifies this)
+#      and /var/lib/founder-radar-broker/journal (owner radar, mode 0700)
+#   2. write /etc/founder-radar/action-broker.conf with RADAR_BRIDGE_UID,
+#      RADAR_BRIDGE_GID, RADAR_TELEGRAM_OWNER_ID, RADAR_TELEGRAM_BOT_ID
+#   3. touch /etc/founder-radar/action-broker.enabled
+# Never enable this while Hermes still owns Telegram keep/reject flow, and
+# never run a second Telegram poller alongside the gateway.
+Description=UK Founder Radar local action broker
+After=network.target
+ConditionPathExists=/etc/founder-radar/action-broker.enabled
+ConditionPathExists=/etc/founder-radar/action-broker.conf
+
+[Service]
+Type=simple
+User=radar
+Group=radarbridge
+WorkingDirectory=/opt/founder-radar/app
+EnvironmentFile=/opt/founder-radar/.env
+EnvironmentFile=/etc/founder-radar/action-broker.conf
+Environment=TZ=Europe/London
+Environment=RADAR_ROOT=/opt/founder-radar
+ExecStart=/usr/local/bin/founder-radar-action-broker \
+    --socket /var/lib/founder-radar-broker/broker.sock \
+    --journal /var/lib/founder-radar-broker/journal/actions.sqlite3 \
+    --bridge-uid ${RADAR_BRIDGE_UID} \
+    --bridge-gid ${RADAR_BRIDGE_GID} \
+    --owner-id ${RADAR_TELEGRAM_OWNER_ID} \
+    --bot-id ${RADAR_TELEGRAM_BOT_ID}
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+MemoryMax=512M
+Nice=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/founder-radar/data /opt/founder-radar/logs /var/lib/founder-radar-broker
+StandardOutput=append:/opt/founder-radar/logs/action-broker.log
+StandardError=append:/opt/founder-radar/logs/action-broker-error.log
+
+[Install]
+WantedBy=multi-user.target

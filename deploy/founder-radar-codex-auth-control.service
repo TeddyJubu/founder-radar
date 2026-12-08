@@ -1,0 +1,45 @@
+[Unit]
+Description=UK Founder Radar isolated Codex authentication control
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/founder-radar/codex-auth-control.conf
+
+[Service]
+Type=simple
+User=radarconversation
+Group=radar
+WorkingDirectory=/
+EnvironmentFile=/etc/founder-radar/codex-auth-control.conf
+Environment=RADAR_CODEX_AUTH_ENABLED=1
+Environment=CODEX_HOME=/var/lib/founder-radar-conversation/codex
+Environment=CODEX_BIN=/usr/local/lib/founder-radar-codex-0.172.0/bin/codex
+Environment=HOME=/var/lib/founder-radar-conversation
+ExecStart=/usr/local/bin/founder-radar-codex-auth-control --socket /run/founder-radar-codex-auth/control.sock --caller-uid ${RADAR_CODEX_AUTH_CALLER_UID} --caller-gid ${RADAR_CODEX_AUTH_CALLER_GID}
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=5
+KillMode=control-group
+MemoryMax=256M
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RuntimeDirectory=founder-radar-codex-auth
+RuntimeDirectoryMode=0710
+ReadWritePaths=/var/lib/founder-radar-conversation
+InaccessiblePaths=/opt/founder-radar /var/lib/founder-radar-codex /var/lib/founder-radar-broker /var/lib/founder-radar-bridge /etc/founder-radar/telegram-bridge.conf /etc/founder-radar/action-broker.conf
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

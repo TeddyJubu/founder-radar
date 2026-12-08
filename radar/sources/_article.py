@@ -16,6 +16,7 @@ SELECTORS = {
     'bdaily_regional': ('div.Artivent__content',),
     'startups_magazine': ('div.post-content.entry-content',),
     'cambridge_enterprise': ('main section.block--text div.prose',),
+    'newcastle_innovations': ('#mainContentWrapper section.textArea',),
     'ucl_ventures': ('main .sidebar-content-page__left-content .basic-content__column',),
     # sheffield.ac.uk (Oct 2026) renders the body as Drupal's `field--node--body`;
     # the layout-builder block before it is kept for pages not yet migrated.

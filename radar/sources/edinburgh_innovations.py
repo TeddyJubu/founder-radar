@@ -18,6 +18,7 @@ the href pattern is the selector: a link into `/news/` is what a news card
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 from typing import Iterable
 
 from radar.sources._common import (
@@ -27,7 +28,7 @@ from radar.sources._common import (
     first_text,
     guard_nonempty,
     html_doc,
-    node_fingerprint,
+    selector_fingerprint,
     parse_date,
     select_any,
     slug_of,
@@ -81,18 +82,26 @@ class EdinburghInnovationsAdapter:
             else payload.decode("utf-8", "replace"),
         )
         self.last_selector = selector
-        self.last_fingerprint = node_fingerprint(cards)
-        items = [self._item(card) for card in cards]
-        return [item for item in items if item is not None]
+        items = [item for card in cards if (item := self._item(card)) is not None]
+        guard_nonempty(self.key, items, detail="news cards have no valid titles or story links",
+                       document=payload)
+        self.last_fingerprint = "ei:" + selector_fingerprint([
+            selector,
+            *[title for title in TITLE_SELECTORS if any(card.css_first(title) for card in cards)],
+            "dated" if all(item.published_at for item in items) else "dates-missing",
+        ])
+        return items
 
     def _item(self, card) -> RawItem | None:
         title = first_text(card, TITLE_SELECTORS)
         if not title:
             return None
-        href = card.attributes.get("href") or (
-            card.css_first("a[href]").attributes.get("href")
-            if card.css_first("a[href]") else None)
-        url = absolute_url(BASE, href) or NEWS
+        link = card.css_first('a[href*="/news/"]')
+        href = card.attributes.get("href") or (link.attributes.get("href") if link else None)
+        url = absolute_url(BASE, href)
+        parts = urlsplit(url or "")
+        if parts.hostname not in ("www.edinburgh-innovations.ed.ac.uk", "edinburgh-innovations.ed.ac.uk") or not parts.path.startswith("/news/"):
+            return None
 
         blob = clean_text(card.text(separator=" ", strip=True))
         match = DATE.search(blob)

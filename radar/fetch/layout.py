@@ -297,7 +297,7 @@ def check_health(
     resolved_status = status if status != "ok" or items else "empty"
 
     warning: str | None = None
-    if items == 0 and status != "failed" and average >= min_average:
+    if items == 0 and status == "ok" and average >= min_average:
         warning = (
             f"{source_key} returned 0 items but averages {average:.1f}/day "
             f"over the last {HEALTH_WINDOW_DAYS} days — suspected layout change"
@@ -349,6 +349,17 @@ def health_report(db: Any, source_keys: Iterable[str] | None = None) -> list[dic
             "source_key": key,
             "last_run": last["observed_on"] if last else None,
             "last_success": last_ok,
+            "last_successful_fetch": db.scalar(
+                "SELECT MAX(observed_on) FROM source_health WHERE source_key=? AND status IN ('ok','empty')",
+                (key,),
+            ),
+            "last_new_company": db.scalar(
+                "SELECT MAX(c.first_seen) FROM company c JOIN company_source cs ON cs.company_id=c.id "
+                "WHERE cs.source_key=? AND c.merged_into IS NULL AND cs.first_seen=("
+                "SELECT MIN(other.first_seen) FROM company_source other WHERE other.company_id=c.id)",
+                (key,),
+            ),
+            "last_complete_snapshot": db.get_meta(f"source:complete_snapshot:{key}"),
             "items": last["items"] if last else 0,
             "status": last["status"] if last else "unknown",
             "average_7d": round(average_items(db, key), 2),

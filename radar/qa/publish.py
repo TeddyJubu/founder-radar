@@ -143,11 +143,7 @@ def _run_hermes_publish_check(payload: dict[str, Any], *, brief: str | None = No
         raise HermesUnavailable("hermes binary not on PATH")
     _ensure_hermes_acl()
 
-    brief = brief or _subagent_prompt()
-    body = (
-        f"{brief}\n\n---\nPUBLISH SNAPSHOT (JSON, counts only):\n"
-        f"{json.dumps(payload, sort_keys=True, indent=2)}\n"
-    )
+    body = _publish_prompt_body(payload, brief)
     # QA runs as radar against the operator-owned Hermes installation.
     # Keep startup read-only: lazy dependency updates require the owner.
     env = {**os.environ, "TERM": "dumb", "HERMES_NONINTERACTIVE": "1",
@@ -189,6 +185,49 @@ def _run_hermes_publish_check(payload: dict[str, Any], *, brief: str | None = No
     finally:
         # Hermes often chmod 700 ~/.hermes which clears the ACL mask.
         _ensure_hermes_acl()
+
+
+def _publish_prompt_body(payload: dict[str, Any], brief: str | None) -> str:
+    brief = brief or _subagent_prompt()
+    return (
+        f"{brief}\n\n---\nPUBLISH SNAPSHOT (JSON, counts only):\n"
+        f"{json.dumps(payload, sort_keys=True, indent=2)}\n"
+    )
+
+
+def _run_codex_publish_check(payload: dict[str, Any], *, brief: str | None = None,
+                             ) -> tuple[str, str, str]:
+    """Same gate through the shared Codex runner; same verdict contract."""
+    from radar.qa.today import HermesUnavailable, _codex_parts
+
+    parts = _codex_parts()
+    if parts is None:
+        raise HermesUnavailable("radar.agents.codex is not importable")
+    CodexRunner, CodexUnavailable, resolve_codex_binary = parts
+    binary = resolve_codex_binary()
+    if not binary:
+        raise HermesUnavailable("codex binary not on PATH")
+    body = _publish_prompt_body(payload, brief)
+    try:
+        text = CodexRunner(timeout=HERMES_TIMEOUT_S, binary=binary).run(
+            body, allow_tools=False,
+        )
+    except CodexUnavailable as exc:
+        raise HermesUnavailable(f"codex: {exc}") from exc
+    if not (text or "").strip():
+        raise HermesUnavailable("codex returned nothing")
+    return _parse_publish_verdict(text)
+
+
+def _run_publish_check(payload: dict[str, Any], *, brief: str | None = None,
+                       ) -> tuple[str, str, str]:
+    """The selected agent runs the publish gate; contract is identical."""
+    from radar.qa.today import agent_provider
+
+    extra = {"brief": brief} if brief is not None else {}
+    if agent_provider() == "codex":
+        return _run_codex_publish_check(payload, **extra)
+    return _run_hermes_publish_check(payload, **extra)
 
 
 def _collect_issues(db: Any) -> tuple[list[PublishIssue], dict[str, Any]]:
@@ -358,7 +397,7 @@ def pre_publish_check(
             # The brief is passed only when edited, so the default call
             # stays the one-argument seam the tests stub.
             extra = {"brief": brief.text} if brief.source == "override" else {}
-            verdict, summary, actions = _run_hermes_publish_check(hermes_payload, **extra)
+            verdict, summary, actions = _run_publish_check(hermes_payload, **extra)
             report.hermes_verdict = verdict
             report.hermes_summary = summary
             report.hermes_actions = actions
