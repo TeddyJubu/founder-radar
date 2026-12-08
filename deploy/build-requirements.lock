@@ -1,3 +1,3 @@
-# Verified against https://pypi.org/pypi/setuptools/84.0.0/json on 2026-09-30.
+# Verified against https://pypi.org/pypi/setuptools/84.2.1/json on 2026-12-08.
 # Universal wheel, Python >=3.10; no mandatory runtime dependencies.
-setuptools==84.0.0 --hash=sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

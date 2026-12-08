@@ -100,8 +100,8 @@ def test_project_build_uses_verified_pinned_backend():
     assert '--no-build-isolation --no-deps -e .' in installer
     assert installer.index('build-requirements.lock') < installer.index('--no-build-isolation')
     build_lock = (ROOT / "deploy/build-requirements.lock").read_text()
-    assert "setuptools==84.0.0" in build_lock
-    assert "--hash=sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670" in build_lock
+    assert "setuptools==84.2.1" in build_lock
+    assert "--hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2" in build_lock
 
 def test_lock_export_matches_entire_runtime_dependency_closure(tmp_path):
     import subprocess, sys, tomllib
