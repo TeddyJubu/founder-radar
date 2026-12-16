@@ -22,6 +22,9 @@ FORCE="${RADAR_UPDATE_FORCE_RESCORE:-0}"
 ALLOW_NONROOT="${RADAR_UPDATE_ALLOW_NONROOT:-0}"
 QA_PENDING="${RADAR_UPDATE_QA_PENDING:-$ROOT/.update-today-qa-pending}"
 QA_RETRY=0
+#: Written before install.sh, removed only when the whole update succeeded. Root-
+#: owned and outside the app tree, so the service account cannot plant or clear it.
+PENDING="${RADAR_UPDATE_PENDING:-/var/lib/founder-radar-update/pending}"
 
 truthy() {
   case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
@@ -126,6 +129,11 @@ if [ "$before" = "$remote" ]; then
   elif [ -f "$QA_PENDING" ]; then
     QA_RETRY=1
     say "already at $before — retrying pending Today QA without rescore"
+  elif [ -s "$PENDING" ]; then
+    # The checkout moved but install.sh / rescore never finished (10 Oct 2026:
+    # every later cycle said "nothing to do" and the failure stayed invisible).
+    say "already at $before, but the update to $(head -c 40 "$PENDING") did not finish — finishing it"
+    FORCE=1
   else
     say "already at $before — nothing to do"
     exit 0
@@ -144,6 +152,8 @@ if [ "$DRY" = "1" ]; then
   exit 0
 fi
 
+mkdir -p "$(dirname "$PENDING")"
+run_git rev-parse HEAD > "$PENDING"
 if [ "$QA_RETRY" != "1" ]; then
   bash "$APP_DIR/deploy/install.sh"
 fi
@@ -216,4 +226,5 @@ if command -v systemctl >/dev/null 2>&1; then
   [ "$fail" -eq 0 ] || exit 1
 fi
 
+rm -f "$PENDING"
 say "after:  $(run_git rev-parse HEAD)"
