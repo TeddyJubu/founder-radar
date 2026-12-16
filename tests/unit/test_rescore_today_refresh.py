@@ -112,6 +112,41 @@ def test_noop_or_invalid_edit_does_not_run_qa(state):
     assert calls == []
 
 
+@pytest.mark.parametrize('report', [
+    TodayQaReport(uncovered=2, incomplete=2, aborted='checker failed'),
+    TodayQaReport(uncovered=2, incomplete=2, skipped=1),
+    TodayQaReport(uncovered=2, incomplete=2, rules_only=True),
+    TodayQaReport(uncovered=2, incomplete=3, checked=1),
+    TodayQaReport(uncovered=2, incomplete=2, checked=5, cached=5),
+])
+def test_qa_batches_stop_on_failure_or_no_progress(db, monkeypatch, report):
+    calls = []
+    monkeypatch.setattr('radar.qa.today.run_today_qa',
+                        lambda *args: calls.append(args) or report)
+    cfg, _ = settings.current_config(db)
+    result = settings._refresh_today_qa(db, cfg)
+    assert len(calls) == 1
+    assert result['batches'] == 1
+    assert result['status'] == 'incomplete'
+
+
+def test_qa_batches_are_capped(db, monkeypatch):
+    calls = []
+    report = TodayQaReport(checked=1, passed=1, cards=2, uncovered=1,
+                           incomplete=1, review_providers=['stub'])
+    monkeypatch.setattr('radar.qa.today.run_today_qa',
+                        lambda *args: calls.append(args) or report)
+    cfg, _ = settings.current_config(db)
+    result = settings._refresh_today_qa(db, cfg)
+    assert len(calls) == settings._QA_MAX_BATCHES == 10
+    assert result['batches'] == 10
+    assert result['checked'] == 1
+    assert result['new_checks'] == 10
+    assert result['uncovered'] == result['incomplete'] == 1
+    assert result['status'] == 'incomplete'
+    assert result['needed']
+
+
 SCRIPT = Path(__file__).resolve().parents[2] / 'deploy/update-from-main.sh'
 
 
@@ -247,6 +282,48 @@ def test_real_today_qa_runs_through_guarded_worker(tmp_path, monkeypatch,
     assert row is not None
     assert (row['verdict'], row['checker'], row['snapshot_hash']) == (
         'pass', 'offline-stub', reviewed[0][1])
+    db.close()
+
+
+def test_worker_continues_past_default_batch_to_cover_backlog(
+        tmp_path, monkeypatch, admin_qa_worker_allowed):
+    db = Db(tmp_path / 'queue.db')
+    db.migrate()
+    company_ids = seed_companies(db, count=30, shortlist=30)
+    keys = ['uktn', 'businesscloud', 'govuk_search', 'ukri_gtr',
+            'innovate_uk', 'techscaler_catalyst']
+    for index, source_key in enumerate(keys * 5):
+        db.execute("UPDATE company_source SET source_key = ? WHERE external_id = ?",
+                   (source_key, f"ext-{index}"))
+    monkeypatch.setattr(settings, '_start_qa_worker', lambda path: None)
+    settings.apply_settings(db, {'shortlist_fit': '65'}, gateway=None)
+    db.execute("DELETE FROM today_check")
+    reviewed = []
+
+    class OfflineChecker:
+        name = 'offline-stub'
+
+        def review(self, card):
+            reviewed.append(card.company_id)
+            return TodayCheckResult(verdict='pass', checker='offline-stub',
+                                    summary='Offline checker pass')
+
+    stub = OfflineChecker()
+    monkeypatch.setattr('radar.qa.today.build_today_checker',
+                        lambda *, checker=None: checker or stub)
+    monkeypatch.setattr('radar.qa.provenance.verify_source',
+                        lambda db, url: SimpleNamespace(state='reachable'))
+    settings._run_qa_worker(db.path)
+    status = settings._today_qa_status(db)
+    assert status['status'] == 'complete'
+    assert status['batches'] == 2
+    assert status['uncovered'] == status['incomplete'] == 0
+    assert status['checked'] == status['passed'] == 30
+    assert status['new_checks'] == 30
+    assert status['cached'] == 24
+    assert len(reviewed) == 30
+    assert set(reviewed) == set(company_ids)
+    assert db.scalar("SELECT COUNT(*) FROM today_check WHERE verdict = 'pass'") == 30
     db.close()
 
 

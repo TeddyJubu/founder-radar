@@ -314,6 +314,7 @@ class Applied:
 
 
 _QA_JOB_KEY = "admin:today_qa"
+_QA_MAX_BATCHES = 10
 
 
 class _StaleQaJob(RuntimeError):
@@ -436,6 +437,38 @@ def _today_qa_status(db: Any) -> dict[str, Any] | None:
     return status
 
 
+def _qa_continue(report: Mapping[str, Any]) -> bool:
+    return bool(
+        report["uncovered"] > 0
+        and report["incomplete"] == report["uncovered"]
+        and not report["aborted"]
+        and not report["skipped"]
+        and not report["rules_only"]
+        and report["checked"] > report["cached"]
+    )
+
+
+def _merge_qa_batches(reports: list[dict[str, Any]]) -> dict[str, Any]:
+    merged = reports[-1].copy()
+    merged["new_checks"] = sum(
+        max(0, int(report["checked"]) - int(report["cached"])) for report in reports)
+    merged["batch_rejections"] = sum(int(report["rejected"]) for report in reports)
+    merged["rules_only"] = any(report["rules_only"] for report in reports)
+    providers = sorted({provider for report in reports
+                        for provider in report["review_providers"]})
+    merged["review_providers"] = providers
+    merged["warnings"] = list(reports[-1]["warnings"])
+    earlier_rejections = merged["batch_rejections"] - merged["rejected"]
+    if earlier_rejections:
+        merged["warnings"].append(
+            f"Earlier QA batches rejected {earlier_rejections} additional companies")
+    merged["batches"] = len(reports)
+    merged["model_used"] = bool(providers and merged["incomplete"] == 0)
+    merged["hermes_used"] = bool(
+        merged.get("checker_name") == "hermes" and merged["incomplete"] == 0)
+    return merged
+
+
 def _refresh_today_qa(db: Any, cfg: Config) -> dict[str, Any]:
     """Non-publishing, bounded QA; never misreport a persisted edit as rolled back.
 
@@ -447,7 +480,13 @@ def _refresh_today_qa(db: Any, cfg: Config) -> dict[str, Any]:
     from radar.qa.today import run_today_qa
 
     try:
-        report = asdict(run_today_qa(db, cfg))
+        reports = []
+        for _ in range(_QA_MAX_BATCHES):
+            report = asdict(run_today_qa(db, cfg))
+            reports.append(report)
+            if not _qa_continue(report):
+                break
+        report = _merge_qa_batches(reports)
     except Exception as exc:
         return {"status": "failed", "needed": True,
                 "error": type(exc).__name__,
