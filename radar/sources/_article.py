@@ -12,6 +12,7 @@ MAX_ARTICLES = 20
 ARTICLE_TIMEOUT = 8.0
 NO_BODY = 'no substantive article content in reviewed wrappers'
 SELECTORS = {
+    'govuk_search': ('main .gem-c-govspeak',),
     'businesscloud': ('div.post-content',),
     'bdaily_regional': ('div.Artivent__content',),
     'startups_magazine': ('div.post-content.entry-content',),
@@ -97,12 +98,15 @@ def _is_noindex(exc):
 
 
 def hydrate_articles(items, ctx, *, kind, limit=MAX_ARTICLES):
-    if kind not in ('news', 'spinout'):
+    if kind not in ('news', 'spinout', 'grant'):
         return items, []
     out, failures, fetched = [], [], 0
     hydrated, empty = 0, []
     for item in items:
         structured = dict(item.structured or {})
+        if kind == 'grant' and structured.get('needs_article_fetch') is not True:
+            out.append(item)
+            continue
         if structured.get('full_text_in_feed') is not False or structured.get('needs_article_fetch') is False:
             out.append(item)
             continue
@@ -119,6 +123,10 @@ def hydrate_articles(items, ctx, *, kind, limit=MAX_ARTICLES):
             from radar.qa.provenance import _public
             current = item.source_url
             for hop in range(4):
+                if item.source_key == 'govuk_search':
+                    official = urlsplit(current)
+                    if official.scheme != 'https' or official.hostname != 'www.gov.uk' or official.port not in (None, 443):
+                        raise ValueError('GOV.UK article must stay on official HTTPS host')
                 # Injected offline clients do not resolve fixture hosts; real
                 # HttpClient always rejects private DNS answers before GET.
                 _public(current, resolve=hasattr(ctx.http, '_client'))

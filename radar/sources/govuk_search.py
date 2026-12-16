@@ -30,8 +30,8 @@ BASE = "https://www.gov.uk"
 ENDPOINT = f"{BASE}/api/search.json"
 
 QUERIES = (
-    {"q": "Innovate UK funding competition winners", "count": 50},
-    {"q": "Innovate UK grant award", "count": 50},
+    {"q": '"Innovate UK"', "filter_content_store_document_type": "press_release", "count": 50},
+    {"q": '"Innovate UK"', "filter_content_store_document_type": "news_story", "count": 50},
 )
 FIELDS = "title,link,description,public_timestamp,organisations,format"
 
@@ -88,6 +88,8 @@ class GovUkSearchAdapter:
                 title=clean_text(title),
                 body_text=clean_text(result.get("description")) or None,
                 structured={
+                    "full_text_in_feed": False,
+                    "needs_article_fetch": True,
                     "date_confidence": "exact",
                     "organisations": [
                         o.get("title") for o in result.get("organisations", []) or []
