@@ -689,6 +689,14 @@ def _world_accessible(path):
             break
 
 
+def _world_readable(path):
+    """chmod a+rX a root-created fixture tree so uid nobody can read it. Under a
+    restrictive umask (some earlier tests set 077) mkdir/write_text produce
+    700/600 paths the demoted git/update subprocesses cannot stat."""
+    for p in Path(path).rglob("*"):
+        p.chmod(p.stat().st_mode | (0o755 if p.is_dir() else 0o644))
+
+
 def test_updater_finishes_an_install_that_failed(tmp_path):
     """A failed install.sh used to leave HEAD moved, and every later cycle said
     "nothing to do": the deploy was half done and nothing said so again."""
@@ -749,15 +757,18 @@ def test_updater_finishes_an_install_that_failed(tmp_path):
     git(tmp_path, "clone", str(origin), str(work))
     (work / "deploy").mkdir()
     (work / "deploy" / "install.sh").write_text('[ -f "$TEST_INSTALL_OK" ] || exit 7\n')
+    _world_readable(tmp_path)
     git(work, "add", "deploy/install.sh")
     git(work, "commit", "-m", "one")
     git(work, "push", "origin", "main")
     git(tmp_path, "clone", str(origin), str(checkout))
     (work / "README").write_text("two\n")
+    _world_readable(tmp_path)
     git(work, "add", "README")
     git(work, "commit", "-m", "two")
     git(work, "push", "origin", "main")
     target = git(work, "rev-parse", "HEAD").stdout.strip()
+    _world_readable(tmp_path)
 
     failed = update()                                  # install.sh exits 7
     assert failed.returncode != 0
@@ -839,6 +850,7 @@ def test_updater_retries_pending_today_qa_without_rescore(tmp_path):
     (work / "deploy").mkdir()
     install_marker = tmp_path / "install-ran"
     (work / "deploy" / "install.sh").write_text(f'touch "{install_marker}"\n')
+    _world_readable(tmp_path)
     git(work, "add", "deploy/install.sh")
     git(work, "commit", "-m", "one")
     git(work, "push", "origin", "main")
@@ -849,6 +861,7 @@ def test_updater_retries_pending_today_qa_without_rescore(tmp_path):
     qa_pending.write_text(git(checkout, "rev-parse", "HEAD").stdout.strip() + "\n")
     qa_pending.chmod(0o644)
     qa_pending.parent.chmod(0o777)
+    _world_readable(tmp_path)
 
     failed = update()                                  # today-qa still incomplete
     assert failed.returncode != 0
