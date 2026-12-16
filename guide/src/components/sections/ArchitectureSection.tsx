@@ -52,7 +52,7 @@ export function ArchitectureSection() {
       </Reveal>
 
       <Reveal className="mt-8 grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-border bg-card/70 p-4">
+        <div className="rounded-xl border border-border bg-card/70 p-5">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-primary">
             A helper may
           </p>
@@ -62,7 +62,7 @@ export function ArchitectureSection() {
             ))}
           </ul>
         </div>
-        <div className="rounded-xl border border-border bg-card/70 p-4">
+        <div className="rounded-xl border border-border bg-card/70 p-5">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-destructive">
             A helper may not
           </p>

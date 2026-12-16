@@ -1,121 +1,62 @@
-/* Apple HIG design tokens and base type, shared by every page in the
- * prototype. Defined once so two surfaces cannot drift into two design
- * systems — the onboarding page and Today must look like one product.
- */
-
-/* ───────────────────────────────────────────────────────────────────────────
-   Apple HIG tokens.
-
-   Type scale, 8pt grid and semantic colours taken from the Human Interface
-   Guidelines rather than approximated. Dark mode is a designed peer, not an
-   inversion: elevation is carried by surface lightness, never by shadow.
-   ─────────────────────────────────────────────────────────────────────── */
 :root {
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
           "Helvetica Neue", Inter, system-ui, sans-serif;
+  --sans: var(--font);
+  --large-title: 34px; --large-title-lh: 40px;
+  --title1: 28px; --title1-lh: 35px;
+  --title2: 22px; --title2-lh: 29px;
+  --title3: 20px; --title3-lh: 27px;
+  --headline: 17px; --headline-lh: 24px;
+  --body: 17px; --body-lh: 27px;
+  --subhead: 15px; --subhead-lh: 22px;
+  --footnote: 13px; --footnote-lh: 19px;
+  --caption: 12px; --caption-lh: 17px;
 
-  /* HIG type scale — size / line-height */
-  --large-title: 34px;  --large-title-lh: 41px;
-  --title2: 22px;       --title2-lh: 28px;
-  --title3: 20px;       --title3-lh: 25px;
-  --headline: 17px;     --headline-lh: 22px;
-  --body: 17px;         --body-lh: 25px;
-  --subhead: 15px;      --subhead-lh: 20px;
-  --footnote: 13px;     --footnote-lh: 18px;
-  --caption: 12px;      --caption-lh: 16px;
-
-  /* 8pt grid, 4pt sub-increments */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
   --s6: 32px; --s7: 40px; --s8: 56px;
+  --r-control: 8px; --r-card: 14px; --r-sheet: 20px;
 
-  --r-control: 10px; --r-card: 16px; --r-sheet: 20px;
-
-  /* System colours — light mode uses Apple's *accessible* variants.
-   *
-   * The vivid ones (#007AFF / #34C759 / #FF9500 / #FF3B30) are gorgeous and,
-   * on white, unreadable: green measured 2.22:1 and orange 2.20:1, which
-   * fails not only the 4.5:1 floor for text but the 3:1 floor for icons. All
-   * four are used as text somewhere — the ledger's status marks, `.flag`,
-   * `button.no`, and the SVG labels on the onboarding diagrams.
-   *
-   * Apple publishes darker variants for exactly this, so meeting AA is not a
-   * departure from the system; it is the system's own answer. Green and
-   * orange are nudged past Apple's #248A3D / #C93400: the first to clear
-   * 4.5:1 on `--bg-2` and not just on white, the second to keep a hue gap
-   * from red (30° vs 354°) — the ledger draws "partial" in orange and
-   * "counts against" in red one row apart, and #C93400 reads as red.
-   *
-   * Dark mode keeps the vivid palette untouched: every accent already clears
-   * AA on #1C1C1E, so there is nothing to buy by dulling it.
-   */
-  --blue: #0040DD; --green: #1E7D37; --orange: #A65400; --red: #D70015;
-  --purple: #8944AB;
-
-  /* Blue has two jobs with opposite requirements, and one value cannot do
-   * both in dark mode. As *text* on a dark card it wants to be bright
-   * (#0A84FF reads at 4.66:1). As a *fill* under white text it wants to be
-   * deep — white on that same #0A84FF is only 3.65:1, which is what the Kept
-   * badge and the primary evidence pill were doing. So filled surfaces get
-   * their own token. In light mode the two coincide. */
-  --blue-fill: #0040DD;
-
-  /* Semantic — light
-   *
-   * Three tiers that all clear AA and still read as three tiers. The trick is
-   * spreading the ramp rather than nudging each value to the 4.5:1 line: at
-   * the floor, secondary and tertiary become the same grey and the hierarchy
-   * dies. So secondary is pushed well past it and tertiary sits just above.
-   *
-   *   --label    18.4:1   --label-2  7.6:1   --label-3  4.9:1   (on white)
-   *
-   * Alpha rather than hex, as before, so each tier still darkens against a
-   * tinted surface instead of floating on it. The ratios above are quoted for
-   * white; the alphas were solved against `--bg-2`, the harder background.
-   */
-  --label: rgba(0,0,0,0.92);
-  --label-2: rgba(60,60,67,0.88);
-  --label-3: rgba(60,60,67,0.73);
+  --blue: #245BB0; --green: #22723F; --orange: #985200; --red: #BE2938;
+  --purple: #795098;
+  --blue-fill: #245BB0;
+  --label: #202724;
+  --label-2: #505B55;
+  --label-3: #69736D;
   --bg: #FFFFFF;
-  --bg-2: #F2F2F7;
+  --bg-2: #F4F5F2;
   --bg-3: #FFFFFF;
-  --separator: rgba(60,60,67,0.14);
-  --fill: rgba(120,120,128,0.12);
-  --material: rgba(255,255,255,0.72);
-
-  /* Apple's standard easing — used everywhere, no exceptions */
+  --separator: rgba(43,57,48,0.15);
+  --fill: rgba(65,85,71,0.065);
+  --material: rgba(249,250,247,0.94);
+  --shadow-card: 0 2px 8px rgba(28,42,32,0.035), 0 12px 32px rgba(28,42,32,0.025);
+  --shadow-raised: 0 8px 32px rgba(28,42,32,0.10);
+  --focus-ring: var(--blue);
+  --prose-measure: 66ch;
   --spring: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --label: rgba(255,255,255,0.94);
-    /* Same spread as light: 15.1 / 7.0 / 4.6 against #1C1C1E. Dark mode was
-       already carrying `--label-2` at 5.9:1, so only the tertiary tier was
-       actually failing (2.3:1) — but both move together to keep the two
-       schemes reading as one design rather than two. */
-    --label-2: rgba(235,235,245,0.66);
-    --label-3: rgba(235,235,245,0.51);
-    --bg: #000000;
-    --bg-2: #1C1C1E;
-    --bg-3: #1C1C1E;
-    --separator: rgba(84,84,88,0.50);
-    --fill: rgba(120,120,128,0.24);
-    --material: rgba(30,30,32,0.72);
-    --blue: #0A84FF; --green: #30D158; --orange: #FF9F0A; --red: #FF453A;
-    --purple: #BF5AF2;
-    /* Deep enough for white text (4.79:1) while still standing off the card
-       by 3.55:1, so the pill keeps its shape. */
-    --blue-fill: #0B6EE6;
+    --label: #EDF1ED;
+    --label-2: #B9C3BB;
+    --label-3: #98A59C;
+    --bg: #141A17;
+    --bg-2: #101512;
+    --bg-3: #1B231E;
+    --separator: rgba(188,207,194,0.18);
+    --fill: rgba(188,207,194,0.09);
+    --material: rgba(20,26,23,0.94);
+    --blue: #86B5FF; --green: #78D699; --orange: #F4B86C; --red: #FF8F96;
+    --purple: #C2A0E0;
+    --blue-fill: #285FB4;
+    --shadow-card: none;
+    --shadow-raised: 0 0 0 1px var(--separator);
   }
 }
 
 * { box-sizing: border-box; }
 
 html, body {
-  /* `min-height`, not `height`. A fixed 100% pins the body box to the viewport
-     while long content overflows it — Today never noticed because it fits on
-     one screen, but the onboarding page ran to 5052px inside a 644px box.
-     min-height keeps Today full-bleed and lets a long page grow. */
   margin: 0; min-height: 100%;
   background: var(--bg-2);
   color: var(--label);
@@ -127,3 +68,9 @@ html, body {
   font-feature-settings: "ss01", "cv01";
 }
 
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+::selection { background: color-mix(in srgb, var(--blue) 20%, var(--bg)); color: var(--label); }

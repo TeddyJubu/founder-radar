@@ -110,7 +110,7 @@ def test_a_web_page_is_a_clear_error_and_an_rss_link_is_followed(monkeypatch):
             return Resp(rss)
 
     Client.follow = False
-    monkeypatch.setattr("radar.fetch.http.HttpClient", Client)
+    monkeypatch.setattr("radar.admin.source_check.HttpClient", Client)
     with pytest.raises(settings.SourceInvalid, match="not an RSS"):
         settings._check_feed("feed_fca", page)
     Client.follow = True

@@ -11,6 +11,7 @@ granted permission, and guessing in our own favour is the wrong default.
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
@@ -54,6 +55,7 @@ class RobotsCache:
         self._ttl = ttl
         self._clock = clock
         self._cache: dict[str, RobotsEntry] = {}
+        self._lock = threading.RLock()
 
     # ---------------------------------------------------------------- public
 
@@ -92,11 +94,14 @@ class RobotsCache:
 
     def _entry(self, url: str) -> RobotsEntry:
         host = urlsplit(url).netloc
-        entry = self._cache.get(host)
-        if entry is not None and self._clock() - entry.fetched_at < self._ttl:
-            return entry
+        with self._lock:
+            entry = self._cache.get(host)
+            if entry is not None and self._clock() - entry.fetched_at < self._ttl:
+                return entry
+            return self._fetch_entry(url, host, entry)
 
-        previous = entry
+    def _fetch_entry(self, url: str, host: str, previous: RobotsEntry | None) -> RobotsEntry:
+        entry = previous
         if self._client is None:
             entry = RobotsEntry(None, allow_all=True, fetched_at=self._clock())
         else:

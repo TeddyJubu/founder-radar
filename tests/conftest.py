@@ -73,6 +73,20 @@ def _isolate_provider_selection(monkeypatch, tmp_path):
     monkeypatch.setenv("RADAR_PROVIDER_STATE", str(tmp_path / "providers.json"))
 
 
+@pytest.fixture(autouse=True)
+def _block_admin_qa_worker(request, monkeypatch):
+    if "admin_qa_worker_allowed" in request.fixturenames:
+        yield
+        return
+    from radar.admin import settings
+
+    def blocked(path):
+        raise AssertionError("admin Today QA worker attempted outside its lifecycle tests")
+
+    monkeypatch.setattr(settings, "_start_qa_worker", blocked)
+    yield
+
+
 @pytest.fixture
 def db():
     """A migrated in-memory database. Fast enough to use per-test."""

@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from radar.fetch.ratelimit import RateLimiter, WindowLimiter
-from radar.sources.base import FetchContext
+from radar.sources.base import FetchContext, SourceError
 from radar.sources.companies_house import CompaniesHouseAdapter
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "api"
@@ -31,6 +31,7 @@ class FakeResponse:
     def __init__(self, payload, status=200):
         self._payload = payload
         self.status = status
+        self.text = payload if isinstance(payload, str) else json.dumps(payload)
 
     @property
     def ok(self):
@@ -132,12 +133,49 @@ def test_rate_limiter_registers_the_ch_window():
 
 
 def test_documented_advanced_search_404_is_an_empty_window():
+    """One 404 is the documented 'no matching companies'; the sweep keeps going
+    while at least one (window, tier) request returns a real payload."""
+    class MostlyEmpty:
+        def get(self, url, **kwargs):
+            assert url.endswith('/advanced-search/companies')
+            if '62012' in kwargs.get('params', {}).get('sic_codes', ''):
+                return FakeResponse({"hits": 0, "items": []})
+            return FakeResponse(None, status=404)
+
+    adapter = CompaniesHouseAdapter(api_key='fictional-key')
+    ctx = FetchContext(http=MostlyEmpty(), config={}, now=date(2026, 9, 30))
+    assert list(adapter.fetch(ctx)) == []
+    assert adapter.stats['pages'] > 0
+    assert adapter.stats['not_found_pages'] > 0
+    assert adapter.stats['truncated_pages'] == 0
+
+
+def test_all_404_sweep_is_a_failure_not_a_quiet_week():
+    """Every (window, tier) request returning 404 cannot be a real fortnight —
+    thousands of companies incorporate daily in the tier SICs. Silence here
+    means the endpoint is gone or the filter set is rejected, and it must
+    surface exactly like silent truncation does."""
     class NoMatches:
         def get(self, url, **kwargs):
             assert url.endswith('/advanced-search/companies')
             return FakeResponse(None, status=404)
+
     adapter = CompaniesHouseAdapter(api_key='fictional-key')
     ctx = FetchContext(http=NoMatches(), config={}, now=date(2026, 9, 30))
-    assert list(adapter.fetch(ctx)) == []
-    assert adapter.stats['pages'] > 0
-    assert adapter.stats['truncated_pages'] == 0
+    with pytest.raises(SourceError, match='404 for all'):
+        list(adapter.fetch(ctx))
+
+
+def test_html_404_body_is_endpoint_gone_not_empty():
+    """A 404 answered by the web frontend's HTML error page means the API route
+    itself was removed — fail on the first request rather than after 39."""
+    class Html404:
+        def get(self, url, **kwargs):
+            return FakeResponse(
+                '<!DOCTYPE html><html><title>Page not found</title></html>',
+                status=404)
+
+    adapter = CompaniesHouseAdapter(api_key='fictional-key')
+    ctx = FetchContext(http=Html404(), config={}, now=date(2026, 9, 30))
+    with pytest.raises(SourceError, match='endpoint is gone'):
+        list(adapter.fetch(ctx))

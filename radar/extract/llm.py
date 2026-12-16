@@ -120,6 +120,12 @@ thin regional note with few facts.
 makes or does, the way the company would say it. Never restate the news event, \
 and never reuse the headline. If the article only reports that money changed \
 hands and never says what the company does, leave it null.
+9. Location and stage need the same proof as money. Set hq_city or \
+hq_country_iso2 only when the article says where the company is based or \
+headquartered, and copy that span into evidence_quote_hq; a place named only \
+as a market, customer or investor location is not HQ and both fields stay \
+null. Set stage only when the article names the round or stage, with the span \
+in evidence_quote_stage.
 
 Return the JSON record and nothing else."""
 
@@ -223,6 +229,8 @@ class AnthropicLLM:
     Every provider exception becomes `ProviderDown` so the caller has exactly
     one failure mode to handle.
     """
+    concurrent_safe = True
+
 
     def __init__(
         self,
@@ -308,6 +316,8 @@ class OpenAILLM:
       ate the whole token budget) is a `ProviderDown`, i.e. heuristic, not a
       quarantine.
     """
+    concurrent_safe = True
+
 
     def __init__(
         self,
@@ -430,6 +440,8 @@ class HermesLLM:
     clients: any failure to get an answer is `ProviderDown` (the caller falls
     back), an answer that is not JSON is `InvalidModelJSON`.
     """
+    concurrent_safe = False
+
 
     def __init__(
         self,
@@ -510,6 +522,8 @@ class CodexLLM:
     falls back); an answer that is not the agreed record is
     `InvalidModelJSON`.
     """
+    concurrent_safe = True
+
 
     def __init__(
         self,
@@ -563,6 +577,8 @@ class FallbackLLM:
     skipped for the rest of the run, so a dead Hermes costs three timeouts,
     not one per article.
     """
+    concurrent_safe = False
+
 
     def __init__(self, primary: LLMClient, secondary: LLMClient, *, trip: int = 3) -> None:
         self.primary = primary

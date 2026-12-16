@@ -139,6 +139,30 @@ def test_ukri_gtr_asks_for_innovate_uk_awards_newest_first():
     assert params["page"] == 1
 
 
+def test_ukri_gtr_never_bypasses_robots():
+    """GtR's v3 robots.txt disallows /api (verified 16 December 2026). The
+    denial must reach fetch_all as a degraded-source signal — the adapter may
+    not retry, mirror, or silently switch endpoints."""
+    from radar.fetch.http import RobotsDenied
+
+    class Denied:
+        def get(self, url, **kwargs):
+            raise RobotsDenied(url)
+
+    with pytest.raises(RobotsDenied):
+        list(ukri_gtr.ADAPTER.fetch(_ctx(Denied())))
+
+
+def test_ukri_gtr_surfaces_a_dead_endpoint():
+    """A 503 is a source error the run reports, not an empty week."""
+    from radar.sources._common import SourceError
+
+    http = _StubHttp("")
+    http.get = lambda url, **kw: _StubResponse("upstream error", status=503)
+    with pytest.raises(SourceError):
+        list(ukri_gtr.ADAPTER.fetch(_ctx(http)))
+
+
 # ---------------------------------------------------- Innovate UK XLSX file
 
 

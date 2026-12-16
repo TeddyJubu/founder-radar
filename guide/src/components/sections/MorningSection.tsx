@@ -11,7 +11,7 @@ export function MorningSection() {
       <div className="mb-10 grid gap-6 md:grid-cols-3">
         {morningContent.easySteps.map((step) => (
           <Reveal key={step.title}>
-            <div className="h-full rounded-xl border border-border bg-card/70 p-4">
+            <div className="h-full rounded-xl border border-border bg-card/70 p-5">
               <h3 className="text-lg font-semibold text-slate-deep">{step.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
             </div>

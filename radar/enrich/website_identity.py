@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlsplit
 
 from radar.qa.provenance import _public
-from radar.resolve.normalise import norm_key, norm_domain, norm_ch_number
+from radar.resolve.normalise import norm_key, norm_name, norm_domain, norm_ch_number
 from radar.sources._common import html_doc, clean_text, header_noindex
 from radar.sources.companies_house import CH_API_BASE, CH_PROFILE_URL
 from radar.store.db import now_iso
@@ -20,8 +20,20 @@ LINK_FIELD = 'company_website_link'
 RETRY_PREFIX = 'website_identity_attempt:'
 # A number alone (VAT, postcode, phone, client example) is never identity.
 REGISTRATION = re.compile(r'\b(?:company\s+(?:registration\s+)?(?:number|no\.?|#)|registered\s+(?:company\s+)?(?:number|no\.?))\s*[:#]?\s*((?:(?:SC|NI|OC|SO|NC|FC)\d{1,6}|\d{6,8}))\b', re.I)
-UK_REGISTERED = re.compile(r'\bregistered\s+in\s+(?:England(?:\s+and\s+Wales)?|Wales|Scotland|Northern\s+Ireland|the\s+(?:UK|United\s+Kingdom))\b', re.I)
+UK_REGISTERED = re.compile(r'\b(?:registered|incorporated)\s+in\s+(?:England(?:\s+and\s+Wales)?|Wales|Scotland|Northern\s+Ireland|the\s+(?:UK|United\s+Kingdom))\b', re.I)
+#: A number inside a node that *already* declares UK registration: footers
+#: often print "Registered in England and Wales. No. 08123456" with no
+#: "company number" label at all. Still gated on UK_REGISTERED, so an
+#: unlabelled number elsewhere never becomes identity.
+STANDALONE_NUMBER = re.compile(r'\b(?:no\.?|number)\s*[:#]?\s*((?:(?:SC|NI|OC|SO|NC|FC)\d{1,6}|\d{6,8}))\b', re.I)
 LEGAL_LINK = re.compile(r'\b(?:privacy|terms|legal|about|contact)\b', re.I)
+#: Words an article adds around a company's own name when it links its site
+#: ("Acme website", "visit Acme"). Anything beyond this list makes the anchor
+#: ambiguous again, so it is not retained as a verification candidate.
+LINK_NOISE = frozenset({
+    "the", "website", "site", "homepage", "home", "online", "visit",
+    "read", "more", "here", "learn", "find", "out", "about", "at",
+})
 UK_JURISDICTIONS = {'england-wales', 'england', 'wales', 'scotland', 'northern-ireland', 'united-kingdom'}
 
 
@@ -34,10 +46,30 @@ def observe(db, cid, field, value, *, source_key, source_type, source_url):
                (cid, field, value, source_key, source_type, source_url, 1.0, now_iso(), 'website_identity_v1'))
 
 
+def _labelled_for_company(label, name):
+    """The source marked this URL for *this* company: the anchor is exactly the
+    company name, or the name plus only generic link words."""
+    key, target = norm_key(label), norm_key(name)
+    if not key or not target:
+        return False
+    if key == target:
+        return True
+    tokens, base = norm_name(label).split(), norm_name(name).split()
+    if len(tokens) <= len(base):
+        return False
+    if tokens[:len(base)] == base:
+        rest = tokens[len(base):]
+    elif tokens[-len(base):] == base:
+        rest = tokens[:-len(base)]
+    else:
+        return False
+    return bool(rest) and all(t in LINK_NOISE for t in rest)
+
+
 def retain_company_links(db, cid, name, links, *, source_key, source_url):
-    """Only exact source-labelled company links become verification candidates."""
+    """Only source-labelled company links become verification candidates."""
     for link in links[:100]:
-        if not isinstance(link, dict) or norm_key(link.get('label')) != norm_key(name):
+        if not isinstance(link, dict) or not _labelled_for_company(link.get('label'), name):
             continue
         url = link.get('url')
         try:
@@ -80,7 +112,11 @@ def _statements(doc):
     for node in doc.css('p, li, address, footer'):
         text = clean_text(node.text(separator=' ', strip=True))
         if len(text) <= 700 and UK_REGISTERED.search(text):
-            for match in REGISTRATION.finditer(text):
+            found = [
+                match for pattern in (REGISTRATION, STANDALONE_NUMBER)
+                for match in pattern.finditer(text)
+            ]
+            for match in found:
                 if not re.search(r'VAT\s*$', text[:match.start()], re.I):
                     statements.append((norm_ch_number(match.group(1)), text))
     return list(dict.fromkeys(statements))
@@ -96,7 +132,7 @@ def _identity_statement(statement, name, legal_name):
         return re.sub(r'(?:Limited|Ltd)$', r'(?:Limited|Ltd)', escaped, flags=re.I)
     owns = False
     for n in names:
-        match = re.search(r'(?<!\w)' + literal(n) + r'(?!\w)\s*,?\s*(?:is\s+)?(?:a\s+company\s+)?registered\s+in\b', statement, re.I)
+        match = re.search(r'(?<!\w)' + literal(n) + r'(?!\w)\s*,?\s*(?:is\s+)?(?:a\s+company\s+)?(?:registered|incorporated)\s+in\b', statement, re.I)
         prefix = re.split(r'[.!?;]', statement[:match.start()])[-1] if match else ''
         if match and not re.search(r'\b(?:client|customer|provider|example)\b', prefix, re.I):
             owns = True
@@ -188,7 +224,10 @@ def verify_missing_crns(db, http, *, api_key, budget, limit=20, base_url=CH_API_
             legal_urls = []
             for anchor in doc.css('a[href]'):
                 url = urljoin(home, anchor.attributes['href']).split('#')[0]
-                if LEGAL_LINK.search(anchor.text()) and norm_domain(url) == domain and url not in legal_urls and url != home:
+                # An anchor named "Policies" pointing at /privacy is still a
+                # legal page — match the destination path as well as the label.
+                if (LEGAL_LINK.search(anchor.text()) or LEGAL_LINK.search(urlsplit(url).path)) \
+                        and norm_domain(url) == domain and url not in legal_urls and url != home:
                     legal_urls.append(url)
             # Inspect all bounded legal pages before accepting any number so
             # competing registrations cannot be silently selected.

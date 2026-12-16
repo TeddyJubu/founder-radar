@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 import re
 import time
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Iterable, Iterator, Sequence
@@ -30,6 +32,8 @@ from urllib.parse import urljoin, urlsplit
 from radar.sources.base import FetchContext, RawItem, SourceBlocked, SourceError
 
 log = logging.getLogger(__name__)
+
+DEFAULT_FETCH_WORKERS = 6
 
 # Declaration order is fetch order. Track B first: Companies House has the
 # tightest rate-limit budget and the most valuable output, and news sources are
@@ -247,6 +251,89 @@ def enabled_adapters(cfg: Any, keys: Sequence[str] | None = None) -> list[Any]:
     return out
 
 
+def _parallel_fetch_enabled(http: Any) -> bool:
+    from radar.fetch.http import HttpClient
+
+    return isinstance(http, HttpClient) and _fetch_workers() > 1
+
+
+def _fetch_workers() -> int:
+    raw = os.environ.get("RADAR_FETCH_WORKERS", "").strip()
+    if not raw:
+        return DEFAULT_FETCH_WORKERS
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return DEFAULT_FETCH_WORKERS
+
+
+def _fetch_adapter(adapter: Any, ctx: FetchContext, db: Any) -> dict[str, Any]:
+    from radar.fetch.layout import LayoutChanged, check_fingerprint
+
+    key = getattr(adapter, "key", adapter.__class__.__name__)
+    started = time.monotonic()
+    status, error, got = "ok", None, []
+    failure_kind = None
+    budget_warnings, skipped_warnings = [], []
+    pointers: list[Any] = []
+    try:
+        got = list(adapter.fetch(ctx))
+        fingerprint = getattr(adapter, "last_fingerprint", None)
+        if fingerprint and db is not None:
+            check_fingerprint(db, key, fingerprint)
+        from radar.sources._article import SKIPPED, hydrate_articles
+        if key == "bdaily_regional":
+            from radar.sources.corroboration import MAX_POINTERS
+            pointers = got[:MAX_POINTERS]
+        got, article_failures = hydrate_articles(got, ctx, kind=getattr(adapter, "kind", ""))
+        budget_warnings = [f for f in article_failures if f.startswith("budget:")]
+        skipped_warnings = [f for f in article_failures if f.startswith(SKIPPED)]
+        failures = list(getattr(adapter, "last_failures", None) or []) + [
+            f for f in article_failures
+            if not f.startswith("budget:") and not f.startswith(SKIPPED)]
+        if failures:
+            status, error = "degraded", "; ".join(failures)
+            failure_kind = "http_blocked" if any("HTTP 403" in f or "HTTP 429" in f for f in failures) else "partial_coverage"
+
+    except LayoutChanged as exc:
+        status, error, got = "layout_changed", str(exc), []
+        failure_kind = "layout_changed"
+    except SourceBlocked as exc:
+        # The site answered but refused the crawler (401/403/429/451) —
+        # degraded, not failed: a block is usually fixable by allowlisting
+        # and, left alone, is the early warning for a quietly dying source.
+        status, error = "degraded", str(exc)
+        failure_kind = "http_blocked"
+    except SourceError as exc:
+        status, error = "failed", str(exc)
+        failure_kind = "source_error"
+    except Exception as exc:                         # noqa: BLE001 — isolation
+        from radar.fetch.http import RobotsDenied
+
+        if isinstance(exc, RobotsDenied):
+            # Same posture as SourceBlocked: non-overridden robots denials
+            # must not hard-fail the morning run.
+            status, error = "degraded", str(exc)
+            failure_kind = exc.reason
+        else:
+            status, error = "failed", f"{type(exc).__name__}: {exc}"
+            failure_kind = "fetch_error"
+
+    if error and failure_kind:
+        error = f"[{failure_kind}] {error}"
+    return {
+        "key": key,
+        "status": status,
+        "error": error,
+        "got": got,
+        "failure_kind": failure_kind,
+        "elapsed": int((time.monotonic() - started) * 1000),
+        "budget_warnings": budget_warnings,
+        "skipped_warnings": skipped_warnings,
+        "pointers": pointers,
+    }
+
+
 def fetch_all(
     ctx: FetchContext,
     adapters: Iterable[Any] | None = None,
@@ -271,58 +358,24 @@ def fetch_all(
     result = FetchResult()
     discovery_pointers = []
 
-    for adapter in adapters:
-        key = getattr(adapter, "key", adapter.__class__.__name__)
-        started = time.monotonic()
-        status, error, got = "ok", None, []
-        failure_kind = None
-        budget_warnings, skipped_warnings = [], []
-        try:
-            got = list(adapter.fetch(ctx))
-            fingerprint = getattr(adapter, "last_fingerprint", None)
-            if fingerprint and db is not None:
-                check_fingerprint(db, key, fingerprint)
-            from radar.sources._article import SKIPPED, hydrate_articles
-            if key == "bdaily_regional":
-                from radar.sources.corroboration import MAX_POINTERS
-                discovery_pointers = got[:MAX_POINTERS]
-            got, article_failures = hydrate_articles(got, ctx, kind=getattr(adapter, "kind", ""))
-            budget_warnings = [f for f in article_failures if f.startswith("budget:")]
-            skipped_warnings = [f for f in article_failures if f.startswith(SKIPPED)]
-            failures = list(getattr(adapter, "last_failures", None) or []) + [
-                f for f in article_failures
-                if not f.startswith("budget:") and not f.startswith(SKIPPED)]
-            if failures:
-                status, error = "degraded", "; ".join(failures)
-                failure_kind = "http_blocked" if any("HTTP 403" in f or "HTTP 429" in f for f in failures) else "partial_coverage"
+    if len(adapters) > 1 and _parallel_fetch_enabled(ctx.http):
+        workers = min(_fetch_workers(), len(adapters))
+        with ThreadPoolExecutor(max_workers=workers,
+                                thread_name_prefix="radar-fetch") as pool:
+            outcomes = list(pool.map(
+                lambda adapter: _fetch_adapter(adapter, ctx, db), adapters))
+    else:
+        outcomes = [_fetch_adapter(adapter, ctx, db) for adapter in adapters]
 
-        except LayoutChanged as exc:
-            status, error, got = "layout_changed", str(exc), []
-            failure_kind = "layout_changed"
-        except SourceBlocked as exc:
-            # The site answered but refused the crawler (401/403/429/451) —
-            # degraded, not failed: a block is usually fixable by allowlisting
-            # and, left alone, is the early warning for a quietly dying source.
-            status, error = "degraded", str(exc)
-            failure_kind = "http_blocked"
-        except SourceError as exc:
-            status, error = "failed", str(exc)
-            failure_kind = "source_error"
-        except Exception as exc:                         # noqa: BLE001 — isolation
-            from radar.fetch.http import RobotsDenied
-
-            if isinstance(exc, RobotsDenied):
-                # Same posture as SourceBlocked: non-overridden robots denials
-                # must not hard-fail the morning run.
-                status, error = "degraded", str(exc)
-                failure_kind = exc.reason
-            else:
-                status, error = "failed", f"{type(exc).__name__}: {exc}"
-                failure_kind = "fetch_error"
-
-        if error and failure_kind:
-            error = f"[{failure_kind}] {error}"
-        elapsed = int((time.monotonic() - started) * 1000)
+    for adapter, outcome in zip(adapters, outcomes):
+        key = outcome["key"]
+        status, error, got = outcome["status"], outcome["error"], outcome["got"]
+        failure_kind = outcome["failure_kind"]
+        elapsed = outcome["elapsed"]
+        budget_warnings = outcome["budget_warnings"]
+        skipped_warnings = outcome["skipped_warnings"]
+        if key == "bdaily_regional":
+            discovery_pointers = outcome["pointers"]
         run = SourceRun(key=key, status=status, items=len(got),
                         duration_ms=elapsed, error=error, failure_kind=failure_kind,
                         coverage=list(getattr(adapter, "last_coverage", []) or []))

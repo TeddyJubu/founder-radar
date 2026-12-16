@@ -10,6 +10,7 @@ import hashlib
 import os
 import random
 import re
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Mapping
@@ -108,6 +109,7 @@ class HttpClient:
         )
         self.robots = robots if robots is not None else RobotsCache(self._client)
         self.request_count = 0
+        self._count_lock = threading.Lock()
 
     # ---------------------------------------------------------------- public
 
@@ -139,7 +141,8 @@ class HttpClient:
         for attempt in range(retries + 1):
             self.limiter.acquire(host, sleep=self._sleep)
             try:
-                self.request_count += 1
+                with self._count_lock:
+                    self.request_count += 1
                 options = dict(params=params, headers=dict(headers or {}), auth=auth,
                                timeout=self.timeout if timeout is None else timeout,
                                follow_redirects=self._client.follow_redirects if follow_redirects is None else follow_redirects)

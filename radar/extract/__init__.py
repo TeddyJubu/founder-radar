@@ -35,7 +35,7 @@ from radar.extract.grounding import (
     normalise_ws,
 )
 from radar.extract.heuristic import (
-    find_hq_country,
+    find_hq_country_match,
     find_one_line_description,
     heuristic_extract,
 )
@@ -268,9 +268,12 @@ def _finish_llm(
     # card reviewable so a human can confirm the inferred metadata.
     updates: dict[str, Any] = {}
     if out.hq_country_iso2 is None:
-        country = find_hq_country(title, pre.text)
-        if country:
+        hq = find_hq_country_match(title, pre.text)
+        if hq:
+            country, span = hq
             updates["hq_country_iso2"] = country
+            if span in pre.text:
+                updates["evidence_quote_hq"] = span
     if out.one_line_description is None:
         description = find_one_line_description(pre.text, out.company_name or "")
         if description:

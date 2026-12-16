@@ -16,6 +16,8 @@ import logging
 import os
 import re
 import subprocess
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,13 +116,26 @@ def _parse_publish_verdict(text: str) -> tuple[str, str, str]:
 #: root. Absent on a dev machine — there is nothing to heal there, and running
 #: the repo copy would only try `sudo`.
 TRUSTED_ACL_SCRIPT = Path("/usr/local/libexec/founder-radar/hermes-acl.sh")
+#: The heal runs before and after every Hermes call; skip repeats within this
+#: window so the recent after-run heal is not redone as the next before-run.
+ACL_HEAL_INTERVAL_S = 30.0
+_acl_lock = threading.Lock()
+_acl_last_heal = 0.0
 
 
 def _ensure_hermes_acl() -> None:
     """Re-assert radar→Hermes ACLs; chmod under ~/.hermes can clear the mask."""
+    global _acl_last_heal
+    if os.geteuid() == 0:
+        return  # root already has access; the ACLs are for the radar service uid
     script = TRUSTED_ACL_SCRIPT
     if not script.is_file():
         return
+    now = time.monotonic()
+    with _acl_lock:
+        if now - _acl_last_heal < ACL_HEAL_INTERVAL_S:
+            return
+        _acl_last_heal = now
     try:
         subprocess.run(
             [str(script)],
@@ -130,6 +145,8 @@ def _ensure_hermes_acl() -> None:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
+        with _acl_lock:
+            _acl_last_heal = 0.0
         log.warning("hermes-acl refresh failed: %s", exc)
 
 

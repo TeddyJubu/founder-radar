@@ -335,3 +335,41 @@ def test_historical_collection_filters_unreadable_routes_before_limit(db):
     assert result['companies_linked']==1 and http.calls[0][0]=='https://publisher.org/story'
     assert db.one('SELECT 1 FROM observation WHERE company_id=?',(cid,))
     assert not db.one('SELECT 1 FROM observation WHERE company_id=?',(grant,))
+
+
+def test_noise_labelled_company_link_is_retained(db):
+    """'Acme website' / 'visit Acme' anchors are still the source labelling the
+    company's own site — previously these were dropped and verification never
+    had a candidate."""
+    cid=company(db)
+    db.execute('DELETE FROM observation WHERE company_id=?',(cid,))
+    retain_company_links(db,cid,'Acme Ltd',[
+        {'label':'Acme website','url':SITE},
+        {'label':'visit Acme Ltd','url':'https://other-site.example.org/'},
+        {'label':'Acme Ltd and partners','url':'https://ambiguous.example.org/'},
+        {'label':'read more','url':'https://unnamed.example.org/'},
+    ],source_key='news',source_url='https://publisher.org/story')
+    kept=[json.loads(r['value_json'])['url'] for r in
+          db.query('SELECT value_json FROM observation WHERE company_id=? AND field=?',(cid,'company_website_link'))]
+    assert SITE in kept and 'https://other-site.example.org/' in kept
+    assert 'https://ambiguous.example.org/' not in kept
+    assert 'https://unnamed.example.org/' not in kept
+
+
+@pytest.mark.parametrize('statement',[
+    'Acme Ltd is incorporated in England and Wales. Company number 12345678.',
+    'Acme Ltd is registered in England and Wales. No. 12345678.',
+    'Acme Ltd is registered in England and Wales, number 12345678.',
+])
+def test_further_registration_statement_formats_verify(db,statement):
+    cid=company(db)
+    assert verify(db,HTTP([page(statement),profile()]))['verified']==1
+
+
+def test_legal_page_found_by_href_path_only(db):
+    """An anchor labelled 'Policies' pointing at /privacy still leads to the
+    registration statement."""
+    cid=company(db)
+    home=Response(SITE,200,'<a href="/privacy">Policies</a>',{})
+    legal=Response(SITE+'privacy',200,'<footer><p>'+STATEMENT+'</p></footer>',{})
+    assert verify(db,HTTP([home,legal,profile()]))['verified']==1

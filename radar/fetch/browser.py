@@ -22,7 +22,9 @@ run uses:
 from __future__ import annotations
 
 import logging
+import os
 import threading
+from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
@@ -30,18 +32,63 @@ log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _state = threading.local()
 
+LICENSE_KEY_ENV = "CLOAKBROWSER_LICENSE_KEY"
+CACHE_DIR_ENV = "CLOAKBROWSER_CACHE_DIR"
+DEFAULT_CACHE_DIR_NAME = ".cloakbrowser"
+
 
 class BrowserUnavailable(RuntimeError):
     """CloakBrowser is not installed or could not launch — never silent."""
 
 
-def available() -> bool:
+def installed() -> bool:
     """True when the package can be imported. Launch is only tried on use."""
     try:
         import cloakbrowser  # noqa: F401
     except ImportError:
         return False
     return True
+
+
+def license_configured() -> bool:
+    """True when a license key *exists* — the value itself is never read or logged.
+
+    Mirrors cloakbrowser's own resolution order: the
+    `CLOAKBROWSER_LICENSE_KEY` env var, then `license.key` inside
+    `CLOAKBROWSER_CACHE_DIR` (default `~/.cloakbrowser`). Existence and a
+    non-zero size are all that is checked; no file content is opened.
+    """
+    if os.environ.get(LICENSE_KEY_ENV, "").strip():
+        return True
+    cache = Path(os.environ.get(CACHE_DIR_ENV) or Path.home() / DEFAULT_CACHE_DIR_NAME)
+    try:
+        key_file = cache / "license.key"
+        return key_file.is_file() and key_file.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def capability() -> dict[str, Any]:
+    """Can "Use browser" actually run on this install?
+
+    The Control room shows this to the operator: a missing package or a
+    missing license key must disable the toggle rather than recommend a
+    fetching path that can only fail. `reason` is a short, secret-free
+    explanation for the first thing that is missing.
+    """
+    if not installed():
+        return {"available": False, "installed": False, "license": False,
+                "reason": "the cloakbrowser package is not installed"}
+    if not license_configured():
+        return {"available": False, "installed": True, "license": False,
+                "reason": "no CloakBrowser license key is configured "
+                          f"({LICENSE_KEY_ENV} or license.key)"}
+    return {"available": True, "installed": True, "license": True, "reason": None}
+
+
+def available() -> bool:
+    """True when the package can be imported. Launch is only tried on use."""
+    return installed()
 
 
 def _ensure() -> Any:

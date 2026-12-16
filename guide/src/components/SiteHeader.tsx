@@ -3,6 +3,11 @@ import { useState } from "react"
 import { SECTIONS } from "@/content"
 import { useAudience } from "@/hooks/use-audience"
 import { DownloadPdfButton } from "@/components/pdf/DownloadPdfButton"
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,7 +17,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import { cn } from "@/lib/utils"
 import type { Audience } from "@/content/types"
 
 const AUDIENCE_OPTIONS: { id: Audience; label: string; hint: string }[] = [
@@ -60,29 +64,24 @@ export function SiteHeader() {
         <div className="hidden lg:block">{nav}</div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <div
-            className="inline-flex rounded-lg border border-border bg-card p-0.5"
-            role="group"
+          <SegmentedControl
             aria-label="Reading level"
+            value={audience}
+            onValueChange={(value) => {
+              if (value === "easy" || value === "technical") setAudience(value)
+            }}
           >
+            <SegmentedControlIndicator />
             {AUDIENCE_OPTIONS.map((option) => (
-              <button
+              <SegmentedControlItem
                 key={option.id}
-                type="button"
-                onClick={() => setAudience(option.id)}
-                aria-pressed={audience === option.id}
+                value={option.id}
                 title={option.hint}
-                className={cn(
-                  "rounded-md px-2 py-1.5 font-mono text-[10px] uppercase tracking-wide transition sm:px-2.5 sm:text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  audience === option.id
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
               >
                 {option.label}
-              </button>
+              </SegmentedControlItem>
             ))}
-          </div>
+          </SegmentedControl>
 
           <div className="hidden sm:block">
             <DownloadPdfButton icon={<Download className="size-4" />} />

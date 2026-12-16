@@ -16,8 +16,18 @@ correction:
 * `gtr.ukri.org/api/search/project` — the endpoint GtR's own search page
   calls — returns `leadResearchOrganisation.name`, `fund.valuePounds`,
   `fund.start` and `fund.funder.name` inline, so a page of 100 awards is one
-  request. `gtr.ukri.org/robots.txt` is a 404, which 04-sources §5 says to
-  treat as fully allowed.
+  request.
+
+**Blocked upstream since ~November 2026 (verified 16 December 2026).** GtR's
+v3 site now serves a real `robots.txt` that disallows `/api` (and
+`/gtr-api`, `/cms-api`, the `*-csv` exports), so `HttpClient` raises
+`RobotsDenied` and the source reports `degraded`, never a quiet week. This is
+an external policy decision, not a layout break: do not bypass it, do not add
+an ignore-robots flag, and do not point at the ~1 GB `/downloads/gtr-bulk.zip`
+as a daily substitute. The same Innovate UK award signal remains covered by
+`innovate_uk` (the official funded-projects workbook on `www.ukri.org`, which
+robots still allows), so nothing here is silently lost — only the weekly GtR
+dedup view is offline until UKRI publishes an allowed API again.
 
 `selectedFacets` takes the site's own base64 facet ids, so "funded by Innovate
 UK" is `base64("funder|Innovate UK|string")` rather than a magic constant, and

@@ -74,7 +74,60 @@ QUOTE_BINDINGS: dict[str, tuple[str, ...]] = {
     ),
     "evidence_quote_stage": ("stage",),
     "evidence_quote_spinout": ("is_university_spinout", "university_name"),
+    "evidence_quote_hq": ("hq_city", "hq_country_iso2"),
 }
+
+#: Country tokens a headquarters quote may carry, keyed by ISO-3166-1 alpha-2.
+#: Deliberately short — the quote must prove the *company* is based there, so
+#: an unlisted code can only survive via an explicit hq_city mention or the
+#: bare code itself. Common markets/customer locations are not synonyms.
+COUNTRY_TOKENS: dict[str, tuple[str, ...]] = {
+    # The city tokens mirror heuristic._HQ_COUNTRY_PATTERNS so an evidence
+    # quote the fallback itself produced is not dropped by its own check.
+    "GB": ("uk", "united kingdom", "britain", "british", "england", "scotland",
+           "scottish", "wales", "welsh", "northern ireland", "london",
+           "manchester", "leeds", "bristol", "newcastle", "edinburgh",
+           "glasgow", "cambridge", "oxford"),
+    "US": ("us", "usa", "united states", "america", "american", "new york",
+           "san francisco", "boston", "austin", "los angeles", "chicago",
+           "seattle", "miami", "denver", "palo alto", "silicon valley"),
+    "IE": ("ireland", "irish"),
+    "DE": ("germany", "german"),
+    "FR": ("france", "french"),
+    "NL": ("netherlands", "dutch", "amsterdam"),
+    "ES": ("spain", "spanish"),
+    "IT": ("italy", "italian"),
+    "SE": ("sweden", "swedish"),
+    "NO": ("norway", "norwegian"),
+    "DK": ("denmark", "danish"),
+    "FI": ("finland", "finnish"),
+    "BE": ("belgium", "belgian"),
+    "CH": ("switzerland", "swiss"),
+    "AT": ("austria", "austrian"),
+    "PL": ("poland", "polish"),
+    "PT": ("portugal", "portuguese"),
+    "CA": ("canada", "canadian"),
+    "AU": ("australia", "australian"),
+    "NZ": ("new zealand",),
+    "IN": ("india", "indian"),
+    "SG": ("singapore", "singaporean"),
+    "AE": ("uae", "united arab emirates", "dubai", "abu dhabi"),
+    "IL": ("israel", "israeli"),
+    "CN": ("china", "chinese"),
+    "JP": ("japan", "japanese"),
+    "KR": ("south korea", "korea", "korean"),
+    "BR": ("brazil", "brazilian"),
+    "ZA": ("south africa", "south african"),
+    "EE": ("estonia", "estonian"),
+    "TR": ("turkey", "turkiye", "turkish"),
+}
+
+#: Basing language: a place only counts as HQ evidence when the quote says
+#: the company is *of* that place, not merely active in it.
+_HQ_BASING = re.compile(
+    r"\b(?:based|headquarter\w*|hq|founded|launched|startup|company|firm)\b",
+    re.I,
+)
 
 
 def _mentions(value: str | None, passage: str) -> bool:
@@ -116,6 +169,17 @@ def _supports(quote_field: str, data: dict, quote: str, source_text: str) -> boo
     if quote_field == "evidence_quote_spinout":
         return (bool(re.search(r"spin[ -]?(?:out|off)", quote, re.I))
                 and (not data.get("university_name") or _mentions(data["university_name"], quote)))
+    if quote_field == "evidence_quote_hq":
+        # Without basing language a place name is just a market or customer
+        # mention ("expands to the UK" does not make a company British). The
+        # company-name passage check above already bound the subject.
+        if not _HQ_BASING.search(quote):
+            return False
+        if data.get("hq_city") and _mentions(data["hq_city"], quote):
+            return True
+        iso2 = (data.get("hq_country_iso2") or "").strip().upper()
+        tokens = COUNTRY_TOKENS.get(iso2, ((iso2.lower(),) if iso2 else ()))
+        return any(_mentions(token, quote) for token in tokens)
     return False
 
 

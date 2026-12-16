@@ -29,7 +29,7 @@ export function PipelineStepper() {
             type="button"
             onClick={() => setIndex(i)}
             className={cn(
-              "min-w-[4.5rem] shrink-0 rounded-lg border px-2 py-2 text-left transition",
+              "min-w-[4.5rem] shrink-0 rounded-lg border px-2 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               i === index
                 ? s.highlight
                   ? "border-primary bg-primary text-primary-foreground"

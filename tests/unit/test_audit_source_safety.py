@@ -102,3 +102,55 @@ def test_pre_seed_passage_does_not_support_seed_stage():
     record = blank(is_about_single_company=True, company_name="Acme", stage="seed",
         evidence_quote_company=text, evidence_quote_stage=text)
     assert ground(record, text).extraction.stage is None
+
+
+def test_hq_quote_supports_uk_evidence():
+    text = "Leeds-based startup Acme raised £1m in seed funding yesterday."
+    record = blank(is_about_single_company=True, company_name="Acme",
+                   hq_city="Leeds", hq_country_iso2="GB",
+                   evidence_quote_company="Leeds-based startup Acme raised £1m in seed funding yesterday.",
+                   evidence_quote_hq="Leeds-based startup Acme")
+    got = ground(record, text).extraction
+    assert got.hq_city == "Leeds" and got.hq_country_iso2 == "GB"
+
+
+def test_market_expansion_is_not_hq_evidence():
+    text = "Acme develops packaging. Acme expands to the UK next year."
+    record = blank(is_about_single_company=True, company_name="Acme",
+                   hq_country_iso2="GB",
+                   evidence_quote_company="Acme develops packaging.",
+                   evidence_quote_hq="Acme expands to the UK next year.")
+    got = ground(record, text).extraction
+    assert got.hq_country_iso2 is None
+    assert got.evidence_quote_hq is None
+
+
+def test_unrelated_uk_quote_does_not_support_hq():
+    text = "Acme develops packaging. The UK market is growing rapidly."
+    record = blank(is_about_single_company=True, company_name="Acme",
+                   hq_country_iso2="GB",
+                   evidence_quote_company="Acme develops packaging.",
+                   evidence_quote_hq="The UK market is growing rapidly.")
+    got = ground(record, text).extraction
+    assert got.hq_country_iso2 is None
+
+
+def test_hq_claim_without_quote_is_unevidenced_not_dropped():
+    text = "Acme develops packaging."
+    record = blank(is_about_single_company=True, company_name="Acme",
+                   hq_country_iso2="GB",
+                   evidence_quote_company="Acme develops packaging.")
+    report = ground(record, text)
+    assert report.extraction.hq_country_iso2 == "GB"
+    assert "hq_country_iso2" in report.unevidenced
+    assert report.extraction.needs_review
+
+
+def test_heuristic_hq_quote_survives_its_own_grounding():
+    from radar.extract.heuristic import heuristic_extract
+    text = "Leeds-based startup Acme raised £1m in seed funding yesterday."
+    record = heuristic_extract(title="Acme raises £1m", text=text)
+    assert record.hq_country_iso2 == "GB"
+    got = ground(record, text).extraction
+    assert got.hq_country_iso2 == "GB"
+    assert got.evidence_quote_hq is not None

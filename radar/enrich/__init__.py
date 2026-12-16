@@ -22,9 +22,11 @@ from __future__ import annotations
 import calendar
 import json
 import logging
+import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from radar.enrich import ch_filings, ch_officers, postcode
 from radar.enrich.ch_filings import (
@@ -63,6 +65,7 @@ from radar.enrich.postcode import (
     region_to_geography,
     resolve_postcode,
 )
+from radar.fetch.http import HttpClient
 from radar.sources.base import FetchContext, SourceError
 from radar.sources.companies_house import (
     CH_API_BASE,
@@ -543,15 +546,31 @@ def hydrate_missing_ages(
 ) -> BackfillResult:
     """Pass 0: fill `incorporated_on` from the Companies House profile."""
     result = result or BackfillResult()
-    queue = missing_age_queue(db, max_companies)
-    for row in queue:
+    queue = missing_age_queue(db, max_companies)[:budget.remaining]
+    numbers = [
+        normalise_ch_number(row["companies_house_no"]) or row["companies_house_no"]
+        for row in queue
+    ]
+    workers = enrich_workers()
+    prefetched = None
+    if parallel_fetch_enabled(http, workers) and len(queue) > 1:
+        prefetched = _prefetch([
+            lambda number=number: fetch_company_profile(
+                http, number, api_key=api_key, base_url=base_url)
+            for number in numbers
+        ], workers)
+    for index, (row, number) in enumerate(zip(queue, numbers)):
         if not budget.spend(1):
             break
         result.enrich_requests += 1
-        number = normalise_ch_number(row["companies_house_no"]) or row["companies_house_no"]
-        raw = fetch_company_profile(
-            http, number, api_key=api_key, base_url=base_url,
-        )
+        if prefetched is not None:
+            raw = prefetched[index]
+            if isinstance(raw, BaseException):
+                raise raw
+        else:
+            raw = fetch_company_profile(
+                http, number, api_key=api_key, base_url=base_url,
+            )
         _mark_profile_checked(db, row["id"])
         if not raw:
             continue
@@ -668,6 +687,34 @@ def _check_filings(db: Any, http: Any, row: Mapping[str, Any], *, api_key: str,
     return fetch
 
 
+def enrich_workers() -> int:
+    try:
+        return max(int(os.environ.get("RADAR_ENRICH_WORKERS", "4")), 1)
+    except ValueError:
+        return 4
+
+
+def parallel_fetch_enabled(http: Any, workers: int | None = None) -> bool:
+    """Scripted test clients answer positionally, so only a real HttpClient
+    may be hit concurrently."""
+    count = enrich_workers() if workers is None else workers
+    return count > 1 and isinstance(http, HttpClient)
+
+
+def _prefetch(calls: Sequence[Callable[[], Any]], workers: int) -> list[Any]:
+    """Exceptions are returned in place so the processing loop raises them at
+    the same row as the sequential path."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(call) for call in calls]
+        out: list[Any] = []
+        for future in futures:
+            try:
+                out.append(future.result())
+            except Exception as exc:
+                out.append(exc)
+        return out
+
+
 def enrich_companies(
     db: Any,
     http: Any,
@@ -758,15 +805,38 @@ def enrich_companies(
     hydrated: list[tuple[dict, list[Founder]]] = []
     pass2_limit = max(2, budget.limit // 3)
     pass2_spent = 0
+    pass2_rows: list[dict] = []
+    planned = 0
     for row in pass1_ok:
-        if pass2_spent + 2 > pass2_limit or not budget.can_spend(2):
+        if planned + 2 > pass2_limit or not budget.can_spend(planned + 2):
             break
+        pass2_rows.append(row)
+        planned += 2
+    workers = enrich_workers()
+    prefetched = None
+    if parallel_fetch_enabled(http, workers) and pass2_rows:
+        calls: list[Callable[[], Any]] = []
+        for row in pass2_rows:
+            number = row["companies_house_no"]
+            calls.append(lambda number=number: fetch_officers(
+                http, number, api_key=api_key, base_url=base_url))
+            calls.append(lambda number=number: fetch_psc(
+                http, number, api_key=api_key, base_url=base_url))
+        prefetched = _prefetch(calls, workers)
+    for index, row in enumerate(pass2_rows):
         budget.spend(2)
         pass2_spent += 2
         result.enrich_requests += 2
         number = row["companies_house_no"]
-        officers_raw = fetch_officers(http, number, api_key=api_key, base_url=base_url)
-        psc_raw = fetch_psc(http, number, api_key=api_key, base_url=base_url)
+        if prefetched is not None:
+            officers_raw = prefetched[index * 2]
+            psc_raw = prefetched[index * 2 + 1]
+            for payload in (officers_raw, psc_raw):
+                if isinstance(payload, BaseException):
+                    raise payload
+        else:
+            officers_raw = fetch_officers(http, number, api_key=api_key, base_url=base_url)
+            psc_raw = fetch_psc(http, number, api_key=api_key, base_url=base_url)
 
         source_url = CH_PROFILE_URL.format(number)
         officers = parse_officers(officers_raw or {}, source_url=source_url)
@@ -793,6 +863,21 @@ def enrich_companies(
         hydrated.append((row, founders))
 
     # ---- pass 3: prior appointments, 1 request per founder (repeat-founder signal)
+    planned_founders: list[Founder] = []
+    remaining = budget.remaining
+    for _, founders in hydrated:
+        for f in founders:
+            if f.officer_id and remaining > 0:
+                planned_founders.append(f)
+                remaining -= 1
+    prefetched = None
+    if parallel_fetch_enabled(http, workers) and len(planned_founders) > 1:
+        prefetched = _prefetch([
+            lambda officer_id=f.officer_id: fetch_appointments(
+                http, officer_id, api_key=api_key, base_url=base_url)
+            for f in planned_founders
+        ], workers)
+    fetch_index = 0
     for row, founders in hydrated:
         source_url = CH_PROFILE_URL.format(row["companies_house_no"])
         enriched: list[Founder] = []
@@ -805,12 +890,17 @@ def enrich_companies(
                 appointments_complete = False
                 enriched.append(f)
                 continue
-            if f.officer_id:
-                result.enrich_requests += 1
+            result.enrich_requests += 1
+            if prefetched is not None:
+                raw = prefetched[fetch_index]
+                fetch_index += 1
+                if isinstance(raw, BaseException):
+                    raise raw
+            else:
                 raw = fetch_appointments(http, f.officer_id, api_key=api_key,
                                          base_url=base_url)
-                if raw is not None:
-                    f = replace(f, prior_appointments=parse_appointment_count(raw))
+            if raw is not None:
+                f = replace(f, prior_appointments=parse_appointment_count(raw))
             enriched.append(f)
 
         result.founders += store_founders(db, row["id"], enriched, source_url=source_url)

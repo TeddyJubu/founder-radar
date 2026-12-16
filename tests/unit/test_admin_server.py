@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from radar.admin import settings as admin_settings
+from radar.admin import source_check
 from radar.config.defaults import default_config
 from radar.config.loader import save_snapshot
 from radar.store.db import Db
@@ -345,8 +346,8 @@ def test_rescore_reports_the_same_config_hash_as_the_settings_view(admin):
 
 
 def test_a_feed_source_can_be_added_mapped_and_removed(admin, monkeypatch):
-    monkeypatch.setattr(admin_settings, "_check_feed",
-                        lambda key, url, ignore_robots=False: None)
+    monkeypatch.setattr(source_check, "check_feed",
+                        lambda key, url, **_kw: None)
     status, body = post(admin, "/api/admin/sources/add",
                         {"name": "Sifted", "url": "https://sifted.eu/feed", "funds": ["outward"]})
     assert status == 200, body
@@ -367,8 +368,8 @@ def test_a_feed_source_can_be_added_mapped_and_removed(admin, monkeypatch):
 
 
 def test_bad_source_requests_are_refused_with_a_reason(admin, monkeypatch):
-    monkeypatch.setattr(admin_settings, "_check_feed",
-                        lambda key, url, ignore_robots=False: None)
+    monkeypatch.setattr(source_check, "check_feed",
+                        lambda key, url, **_kw: None)
     status, body = post(admin, "/api/admin/sources/add", {"name": "X", "url": "http://plain.test/feed"})
     assert status == 400 and "https" in body["error"]
     status, body = post(admin, "/api/admin/sources/funds", {"key": "uktn", "funds": "nosuchfund"})
@@ -510,8 +511,8 @@ def test_fund_add_edit_pause_write_admin_change_kind_fund(admin):
 
 
 def test_add_feed_with_ignore_robots_and_toggle(admin, monkeypatch):
-    monkeypatch.setattr(admin_settings, "_check_feed",
-                        lambda key, url, ignore_robots=False: None)
+    monkeypatch.setattr(source_check, "check_feed",
+                        lambda key, url, **_kw: None)
     status, body = post(admin, "/api/admin/sources/add", {
         "name": "BlockedFeed", "url": "https://example.test/feed",
         "ignore_robots": True})
@@ -533,3 +534,59 @@ def test_add_feed_with_ignore_robots_and_toggle(admin, monkeypatch):
         "SELECT note FROM admin_change WHERE key = 'uktn.ignore_robots' "
         "ORDER BY id DESC LIMIT 1")
     assert note and "ignore_robots=true" in (note[0][0] or "")
+
+
+# ------------------------------------------------- browser capability (UI)
+
+
+def _no_browser(monkeypatch):
+    from radar.fetch import browser as browser_fetch
+
+    monkeypatch.setattr(browser_fetch, "capability",
+                        lambda: {"available": False, "installed": True,
+                                 "license": False,
+                                 "reason": "no CloakBrowser license key is configured"})
+
+
+def test_settings_view_reports_browser_capability(admin, monkeypatch):
+    _no_browser(monkeypatch)
+    _, view = get(admin, "/api/admin/settings")
+    assert view["browser"]["available"] is False
+    assert "license key" in view["browser"]["reason"]
+
+
+def test_use_browser_is_rejected_when_it_cannot_run(admin, monkeypatch):
+    _no_browser(monkeypatch)
+    monkeypatch.setattr(source_check, "check_feed",
+                        lambda key, url, **_kw: pytest.fail("must not fetch"))
+    status, body = post(admin, "/api/admin/sources/add", {
+        "name": "B", "url": "https://b.test/feed", "use_browser": True})
+    assert status == 400 and "not available" in body["error"]
+    assert "license key" in body["error"]
+
+    status, body = post(admin, "/api/admin/sources/use-browser",
+                        {"key": "uktn", "use_browser": True})
+    assert status == 400 and "not available" in body["error"]
+    # Turning it off is always allowed, even with no browser installed.
+    status, body = post(admin, "/api/admin/sources/use-browser",
+                        {"key": "uktn", "use_browser": False})
+    assert status == 200, body
+
+
+def test_use_browser_passes_the_gate_when_capable(admin, monkeypatch):
+    from radar.fetch import browser as browser_fetch
+
+    monkeypatch.setattr(browser_fetch, "capability",
+                        lambda: {"available": True, "installed": True,
+                                 "license": True, "reason": None})
+    seen = []
+    monkeypatch.setattr(
+        source_check, "check_feed",
+        lambda key, url, **kw: seen.append(kw) or url)
+    status, body = post(admin, "/api/admin/sources/add", {
+        "name": "Capable", "url": "https://cap.test/feed", "use_browser": True})
+    assert status == 200, body
+    assert seen == [{"ignore_robots": True, "use_browser": True}]
+    _, view = get(admin, "/api/admin/settings")
+    added = next(s for s in view["sources"] if s["key"] == "feed_capable")
+    assert added["use_browser"] is True and added["ignore_robots"] is True

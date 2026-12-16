@@ -15,17 +15,21 @@ typing in the Sheet, made safely:
    (the hash-drift failure `founder-radar doctor` warns about). Rescoring is
    stage ⑥: deterministic, no network, no AI.
 
-A rescore makes every Today card's Hermes check stale (`qa_state` treats a
-newer score as unchecked), so the answer says so and Today stays withheld
-until `founder-radar today-qa` or the morning run checks the cards again.
-That is the same rule a `founder-radar rescore` has always followed.
+Every rescore durably queues non-publishing Today QA against the same
+snapshot. A background worker owns its own connection; Settings reads resume
+queued/interrupted jobs after restart. Responses expose queued, incomplete or
+failed QA separately from the applied edit; unchecked cards remain withheld.
 
 Every applied change is a row in `admin_change`.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import threading
+from pathlib import Path
+from uuid import uuid4
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -184,6 +188,7 @@ def settings_view(db: Any) -> dict[str, Any]:
     return {
         "config_hash": cfg.hash(),
         "config_source": source,
+        "today_qa": _today_qa_status(db),
         "sheet_configured": sheet_credentials_present(),
         "settings": [
             {
@@ -302,8 +307,153 @@ class Applied:
             "config_hash": self.config_hash,
             "sheet_sync": self.sheet_sync,
             "rescore": self.rescore,
+            "today_qa": self.rescore.get("today_qa"),
             "today_qa_needed": self.today_qa_needed,
         }
+
+
+_QA_JOB_KEY = "admin:today_qa"
+
+
+class _StaleQaJob(RuntimeError):
+    pass
+
+
+class _GuardedDb:
+    def __init__(self, db: Any, job: Mapping[str, Any]) -> None:
+        self._db = db
+        self._job = job
+
+    def _check(self) -> None:
+        if _snapshot_hash(self._db) != self._job.get("snapshot_hash"):
+            raise _StaleQaJob("newer config")
+
+    def __getattr__(self, name: str) -> Any:
+        value = getattr(self._db, name)
+        if not callable(value):
+            return value
+
+        def guarded(*args: Any, **kwargs: Any) -> Any:
+            self._check()
+            return value(*args, **kwargs)
+
+        return guarded
+
+
+def _snapshot_hash(db: Any) -> str | None:
+    row = db.one("SELECT config_hash FROM config_snapshot WHERE is_last_good = 1 "
+                 "ORDER BY created_at DESC LIMIT 1")
+    return row["config_hash"] if row else None
+
+
+def _qa_job(db: Any) -> dict[str, Any] | None:
+    raw = db.get_meta(_QA_JOB_KEY)
+    if not raw:
+        return None
+    try:
+        job = json.loads(raw)
+    except ValueError:
+        job = None
+    if not isinstance(job, dict):
+        return {"status": "failed", "needed": True, "error": "InvalidJob"}
+    return job
+
+
+def _start_qa_worker(path: str) -> None:
+    threading.Thread(target=_run_qa_worker, args=(path,), daemon=True,
+                     name="admin-today-qa").start()
+
+
+def _run_qa_worker(path: str) -> None:
+    import fcntl
+    from radar.store.db import Db
+
+    with open(path + ".admin-qa.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        db = Db(path)
+        try:
+            while True:
+                job = _qa_job(db)
+                if not job or job.get("status") not in {"queued", "running"}:
+                    return
+                cfg = parse_snapshot(job.get("config_json") or "")
+                if cfg is None:
+                    result = {"status": "failed", "needed": True, "error": "InvalidConfig"}
+                elif _snapshot_hash(db) != job.get("snapshot_hash"):
+                    result = {"status": "failed", "needed": True, "error": "StaleConfig"}
+                else:
+                    running = {**job, "status": "running", "started_at": now_iso()}
+                    changed = db.execute("UPDATE _meta SET value = ? WHERE key = ? AND value = ?",
+                                         (json.dumps(running), _QA_JOB_KEY, json.dumps(job)))
+                    if changed.rowcount != 1:
+                        continue
+                    job = running
+                    result = _refresh_today_qa(_GuardedDb(db, job), cfg)
+                    if _snapshot_hash(db) != job.get("snapshot_hash"):
+                        result = {"status": "failed", "needed": True, "error": "StaleConfig"}
+                finished = {**job, **result, "finished_at": now_iso()}
+                db.execute("UPDATE _meta SET value = ? WHERE key = ? AND value = ?",
+                           (json.dumps(finished), _QA_JOB_KEY, json.dumps(job)))
+        finally:
+            db.close()
+
+
+def _schedule_today_qa(db: Any, cfg: Config) -> dict[str, Any]:
+    job = {"id": uuid4().hex, "status": "queued", "needed": True,
+           "config_hash": cfg.hash(), "snapshot_hash": _snapshot_hash(db),
+           "queued_at": now_iso(), "config_json": cfg.model_dump_json()}
+    db.set_meta(_QA_JOB_KEY, json.dumps(job))
+    status = {key: value for key, value in job.items() if key != "config_json"}
+    try:
+        path = str(Path(db.path).resolve()) if db.path != ":memory:" else None
+        if path is None:
+            raise ValueError("file database required")
+        _start_qa_worker(path)
+    except Exception as exc:
+        job.update(status="failed", error=type(exc).__name__)
+        db.set_meta(_QA_JOB_KEY, json.dumps(job))
+        status.update(status="failed", error=type(exc).__name__)
+    return status
+
+
+def _today_qa_status(db: Any) -> dict[str, Any] | None:
+    job = _qa_job(db)
+    if not job:
+        return None
+    status = {key: value for key, value in job.items() if key != "config_json"}
+    if job.get("status") in {"queued", "running"} and db.path != ":memory:":
+        try:
+            _start_qa_worker(str(Path(db.path).resolve()))
+        except Exception as exc:
+            failed = {**job, "status": "failed", "error": type(exc).__name__}
+            db.execute("UPDATE _meta SET value = ? WHERE key = ? AND value = ?",
+                       (json.dumps(failed), _QA_JOB_KEY, json.dumps(job)))
+            status.update(status="failed", error=type(exc).__name__)
+    return status
+
+
+def _refresh_today_qa(db: Any, cfg: Config) -> dict[str, Any]:
+    """Non-publishing, bounded QA; never misreport a persisted edit as rolled back.
+
+    QA catches its own operational errors, so a returned report is not by itself
+    success. Keep the full report for callers, including normal veto warnings.
+    No Sheet/runtime config reload: use exactly the generation just rescored.
+    """
+    from dataclasses import asdict
+    from radar.qa.today import run_today_qa
+
+    try:
+        report = asdict(run_today_qa(db, cfg))
+    except Exception as exc:
+        return {"status": "failed", "needed": True,
+                "error": type(exc).__name__,
+                "warnings": ["Today QA failed; unchecked cards remain withheld. Retry today-qa."]}
+    needed = bool(report["aborted"] or report["incomplete"] or report["uncovered"]
+                  or report["skipped"] or report["rules_only"])
+    return {**report, "status": "incomplete" if needed else "complete", "needed": needed}
 
 
 def _commit(db: Any, new_cfg: Config, *, kind: str, rows: list[tuple[str, str, str]],
@@ -319,7 +469,6 @@ def _commit(db: Any, new_cfg: Config, *, kind: str, rows: list[tuple[str, str, s
     cfg = parse_snapshot(stored["config_json"]) if stored else None
     cfg = cfg or new_cfg
     summary = rescore_all(db, cfg)
-    qa_needed = bool(db.scalar("SELECT COUNT(*) FROM today_check"))
     stamp = now_iso()
     clean_note = (note or "").strip() or None
     db.executemany(
@@ -327,13 +476,18 @@ def _commit(db: Any, new_cfg: Config, *, kind: str, rows: list[tuple[str, str, s
         "VALUES (?,?,?,?,?,?,?)",
         [(stamp, kind, key, old, new, clean_note, sheet_sync) for key, old, new in rows],
     )
+    qa = _schedule_today_qa(db, cfg)
     return cfg.hash(), {k: summary.get(k) for k in ("scored", "shortlisted")
-                        if k in summary} | {"config_hash": cfg.hash()}, qa_needed
+                        if k in summary} | {"config_hash": cfg.hash(), "today_qa": qa}, qa["needed"]
 
 
 def apply_settings(db: Any, changes: Mapping[str, Any], *, note: str | None = None,
                    gateway: Any = AUTO) -> Applied:
-    """Validate, write the Sheet, snapshot, rescore. All or nothing."""
+    """Validate, write Sheet, snapshot, rescore, then report non-publishing QA.
+
+    Validation/Sheet failures apply nothing. QA failures leave the applied edit
+    intact and explicitly marked as still needing QA.
+    """
     from radar.render.sheet import SETTING_SPECS
 
     known = {k: t for k, t, _ in SETTING_SPECS}
@@ -577,73 +731,10 @@ def _check_feed(key: str, url: str, *, ignore_robots: bool = False,
     opt-in for sites that refuse every non-browser client; robots.txt is not
     consulted for a rendered page.
     """
-    from radar.fetch.http import HttpClient, RobotsDenied
-    from radar.sources._common import rss_feed
+    from radar.admin.source_check import check_feed
 
-    if use_browser:
-        from radar.fetch import browser as browser_fetch
-
-        try:
-            text = browser_fetch.render(url, timeout_ms=20_000)
-        except Exception as exc:  # noqa: BLE001
-            raise SourceInvalid(
-                f"the browser could not open that URL ({type(exc).__name__}: {exc})"
-            ) from exc
-        try:
-            entries, _ = rss_feed(text, key)
-        except Exception as exc:  # noqa: BLE001
-            alt = _feed_link(text, url) if _depth < 1 else ""
-            if alt:
-                return _check_feed(key, alt, ignore_robots=ignore_robots,
-                                   use_browser=use_browser, _depth=_depth + 1)
-            raise SourceInvalid(
-                "the rendered page is not an RSS or Atom feed either. Paste "
-                "the feed address itself — it often ends in /feed/ or /rss.xml."
-            ) from exc
-        if not entries:
-            raise SourceInvalid("the feed has no entries")
-        return url
-
-    try:
-        with HttpClient(timeout=10, max_retries=0,
-                        obey_robots=not ignore_robots) as http:
-            # Only pass check_robots when overriding — keep the default path
-            # identical so simple test doubles of get(url) still work.
-            if ignore_robots:
-                resp = http.get(url, check_robots=False)
-            else:
-                resp = http.get(url)
-    except RobotsDenied as exc:
-        raise SourceInvalid(
-            f"that site asks crawlers not to read this page ({exc}). "
-            "Tick Ignore robots only if you have permission to override; "
-            "if the site blocks crawlers outright, tick Use browser."
-        ) from exc
-    except Exception as exc:  # noqa: BLE001 - the Control room must say why, not 502
-        raise SourceInvalid(f"could not open that URL ({type(exc).__name__})") from exc
-    if resp.status in (401, 403, 429, 451):
-        raise SourceInvalid(
-            f"the page answered HTTP {resp.status} — the site is blocking this "
-            "crawler. Tick Use browser to fetch it as a rendered page, or "
-            "contact the publisher to allowlist the radar User-Agent."
-        )
-    if not resp.ok:
-        raise SourceInvalid(f"the page answered HTTP {resp.status}")
-    try:
-        entries, _ = rss_feed(resp.text, key)
-    except Exception as exc:  # noqa: BLE001
-        alt = _feed_link(resp.text, url) if _depth < 1 else ""
-        if alt:
-            return _check_feed(key, alt, ignore_robots=ignore_robots,
-                               _depth=_depth + 1)
-        raise SourceInvalid(
-            "that page is HTML, not an RSS or Atom feed. Paste the feed "
-            "address itself — it often ends in /feed/ or /rss.xml. Ignoring "
-            "robots will not turn a web page into a feed."
-        ) from exc
-    if not entries:
-        raise SourceInvalid("the feed has no entries")
-    return url
+    return check_feed(key, url, ignore_robots=ignore_robots,
+                      use_browser=use_browser, _depth=_depth)
 
 
 def remove_source(db: Any, key: str, *, note: str | None = None,
@@ -1071,11 +1162,13 @@ def rescore_now(db: Any, *, note: str | None = None) -> dict[str, Any]:
         "VALUES (?, 'rescore', NULL, NULL, ?, ?, 'n/a')",
         (now_iso(), cfg.hash(), (note or "").strip() or None),
     )
+    qa = _schedule_today_qa(db, cfg)
     return {
         "scored": summary.get("scored"),
         "shortlisted": summary.get("shortlisted"),
         "config_hash": cfg.hash(),
-        "today_qa_needed": bool(db.scalar("SELECT COUNT(*) FROM today_check")),
+        "today_qa": qa,
+        "today_qa_needed": qa["needed"],
     }
 
 

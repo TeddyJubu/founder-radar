@@ -11,10 +11,10 @@ export function UseSection() {
 
   return (
     <SectionShell id="use" number="06" title="Day to day" eyebrow="What you actually do">
-      <div className="mb-10 grid gap-4 md:grid-cols-3">
+      <div className="mb-10 grid gap-6 md:grid-cols-3">
         {howToUseEasy.map((item) => (
           <Reveal key={item.title}>
-            <div className="h-full rounded-xl border border-border bg-card/70 p-4">
+            <div className="h-full rounded-xl border border-border bg-card/70 p-5">
               <h3 className="text-lg font-semibold text-slate-deep">{item.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
             </div>

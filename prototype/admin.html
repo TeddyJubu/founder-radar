@@ -51,6 +51,7 @@ h1 {
   display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3);
   border-radius: 999px; background: var(--bg-3); color: var(--blue);
   font: 600 var(--subhead)/1 var(--font); text-decoration: none; box-shadow: var(--lift);
+  transition: background .2s var(--spring);
 }
 .nav a:hover { background: color-mix(in srgb, var(--blue) 10%, var(--bg-3)); }
 
@@ -90,8 +91,10 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
   border-radius: 12px; background: var(--blue-fill); color: #fff;
   font: 600 var(--subhead)/1 var(--font); cursor: pointer; white-space: nowrap;
   box-shadow: var(--lift);
+  transition: filter .2s var(--spring), opacity .2s var(--spring);
 }
 .btn:hover:not(:disabled) { filter: brightness(1.06); }
+.btn:active:not(:disabled) { filter: brightness(0.95); }
 .btn:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .btn-secondary { background: var(--bg-3); color: var(--blue); }
 .btn-danger { background: var(--bg-3); color: var(--red); }
@@ -104,10 +107,13 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
   width: 100%; min-height: 44px; padding: 10px 14px; min-width: 0;
   border-radius: 12px; border: 0.5px solid var(--separator);
   background: var(--bg-3); color: var(--label);
-  font: 16px/1.4 var(--font);
+  font: 16px/1.4 var(--font); caret-color: var(--blue);
+  transition: border-color .2s var(--spring), box-shadow .2s var(--spring);
 }
-.field:focus { border-color: var(--blue); }
+.field:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
 .field-label { display: block; font-size: var(--footnote); font-weight: 600; color: var(--label-2); margin: 0 0 6px; }
+select.field { padding-right: 30px; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--blue); }
 
 .msg {
   margin: var(--s3) 0 0; padding: 12px var(--s4); border-radius: 12px;
@@ -194,6 +200,7 @@ body.readonly .panel :is(input, textarea) {
 .table-wrap {
   overflow-x: auto; -webkit-overflow-scrolling: touch; min-width: 0; position: relative;
   background: var(--bg-3); border-radius: var(--r-card); box-shadow: var(--lift);
+  border: 0.5px solid var(--separator);
 }
 table { width: 100%; border-collapse: collapse; font-size: var(--subhead); }
 th {
@@ -202,25 +209,32 @@ th {
   white-space: nowrap; background: var(--bg-3);
 }
 td { padding: 12px var(--s4); border-bottom: 0.5px solid var(--separator); vertical-align: top; }
-tr:last-child td { border-bottom: 0; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: var(--bg-2); }
 td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 td.wrapcell { min-width: 180px; overflow-wrap: anywhere; }
 td.nowrap, td.time { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--label-2); font-size: var(--footnote); }
+td code { background: var(--fill); border-radius: 5px; padding: 1px 5px; font-size: 0.88em; overflow-wrap: anywhere; }
 td .empty { padding: var(--s4) 0; }
 .cell-sub { display: block; color: var(--label-2); font-size: var(--footnote); margin-top: 2px; overflow-wrap: anywhere; }
 .runs-table { min-width: 680px; }
 .src-table { min-width: 460px; }
 .changes-table { min-width: 720px; }
 .sources-table { min-width: 560px; }
-.link-btn { border: 0; background: none; padding: 6px 0; min-height: 32px; color: var(--blue); font: inherit; cursor: pointer; text-align: left; }
+.link-btn {
+  border: 0; background: none; padding: 6px 0; min-height: 32px;
+  color: var(--blue); font: inherit; cursor: pointer; text-align: left;
+  transition: color .2s var(--spring);
+}
+.link-btn:hover { text-decoration: underline; }
 .link-btn.danger { color: var(--red); }
 .add-source { margin-top: 20px; }
-.focus-box { margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--fill); }
+.focus-box { margin-bottom: 20px; padding-bottom: 12px; border-bottom: 0.5px solid var(--separator); }
 .focus-now { font-weight: 600; margin: 8px 0; }
 .focus-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
 .focus-row > div { flex: 1 1 140px; }
 .rotation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 8px 0 10px; }
-.vehicle { border-top: 1px solid var(--fill); padding: 14px 0; }
+.vehicle { border-top: 0.5px solid var(--separator); padding: 14px 0; }
 .vehicle-head { margin-bottom: 8px; }
 .vehicle-head .cell-sub { display: block; }
 .vehicle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin-bottom: 8px; }
@@ -289,6 +303,7 @@ td .empty { padding: var(--s4) 0; }
   margin: 0 calc(var(--s2) * -1) var(--s4); padding: var(--s3) var(--s2);
   background: color-mix(in srgb, var(--bg-2) 92%, transparent);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 0.5px 0 var(--separator);
 }
 .savebar .grow { flex: 1 1 220px; min-width: 0; }
 .savebar #settings-count { font-size: var(--subhead); font-weight: 600; color: var(--orange); padding-bottom: 12px; }
@@ -316,7 +331,9 @@ td .empty { padding: var(--s4) 0; }
 .setting-desc { display: block; margin-top: 4px; font-size: var(--headline); line-height: var(--headline-lh); font-weight: 600; }
 .setting-type { color: var(--label-2); font-size: var(--footnote); margin-top: 2px; }
 .help-toggle { margin-top: 4px; min-width: 32px; min-height: 32px; padding: 0 8px; border: 0;
-  border-radius: var(--r-control); background: var(--fill); color: var(--label); font: inherit; cursor: pointer; }
+  border-radius: var(--r-control); background: var(--fill); color: var(--label);
+  font: inherit; cursor: pointer; transition: background .2s var(--spring), color .2s var(--spring); }
+.help-toggle:hover { background: color-mix(in srgb, var(--label) 8%, var(--fill)); }
 .help-toggle[aria-expanded="true"] { color: var(--blue); }
 .setting-help { margin: 6px 0 0; color: var(--label-2); font-size: var(--footnote); line-height: var(--footnote-lh); }
 .setting-control { min-width: 0; }
@@ -329,6 +346,7 @@ td .empty { padding: var(--s4) 0; }
 }
 .codex-card .section-title { margin-top: 0; }
 .codex-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s2); }
+#codex-link { overflow-wrap: anywhere; }
 .codex-code { font-family: var(--mono); font-size: var(--title2); letter-spacing: .14em; font-weight: 700; overflow-wrap: anywhere; }
 .p-warn { background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); }
 .codex-actions { margin-top: var(--s3); }
@@ -364,6 +382,7 @@ td .empty { padding: var(--s4) 0; }
   display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
   border: 0; background: transparent; color: inherit; text-align: left;
   font: inherit; cursor: pointer;
+  transition: background .2s var(--spring), box-shadow .2s var(--spring);
 }
 .prompt-item:hover { background: var(--bg-2); }
 .prompt-item[aria-current="true"] { background: color-mix(in srgb, var(--blue) 12%, var(--bg-3)); box-shadow: inset 4px 0 0 var(--blue); }
@@ -393,9 +412,11 @@ td .empty { padding: var(--s4) 0; }
 .mono-area {
   display: block; width: 100%; min-height: 360px; max-width: 100%;
   padding: 14px; border-radius: 12px; border: 0.5px solid var(--separator);
-  background: var(--bg-2); color: var(--label); resize: vertical;
+  background: var(--bg-2); color: var(--label); resize: vertical; caret-color: var(--blue);
   font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  transition: border-color .2s var(--spring);
 }
+.mono-area:focus { border-color: var(--blue); }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s4) 0 0; }
 .btn-row .btn-danger { margin-left: auto; }
 .note-row { margin-top: var(--s4); }
@@ -561,6 +582,7 @@ td .empty { padding: var(--s4) 0; }
         <input id="src-use-browser" type="checkbox" data-testid="source-use-browser">
         Fetch with a real browser (for sites that block crawlers)
       </label>
+      <p class="cell-sub" id="src-browser-note" data-testid="source-browser-note" hidden></p>
       <button type="submit" class="btn" id="src-add" data-testid="source-add">Add source</button>
     </form>
 
@@ -701,8 +723,16 @@ td .empty { padding: var(--s4) 0; }
 </div>
 
 <script>
-var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-radar today-qa` '
-  + '(or ask Hermes to run Today QA); the morning run also does it.';
+function todayQaMessage(d) {
+  var qa = d.today_qa || (d.rescore || {}).today_qa || {};
+  var status = qa.status;
+  if (status === 'queued') return ' Today QA queued. Unchecked cards remain withheld.';
+  if (status === 'running') return ' Today QA running. Unchecked cards remain withheld.';
+  if (status === 'failed') return ' Today QA failed. Changes are saved; unchecked cards remain withheld. Retry founder-radar today-qa.';
+  if (status === 'incomplete') return ' Today QA incomplete. Unchecked cards remain withheld. Retry founder-radar today-qa.';
+  if (status === 'complete') return ' Today QA complete.';
+  return d.today_qa_needed ? ' Today QA pending. Unchecked cards remain withheld.' : '';
+}
 (function () {
   'use strict';
 
@@ -984,7 +1014,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
       var r = d.rescore || {};
       notify(msg, 'Rescored ' + fmtVal(r.scored === undefined ? 0 : r.scored) + ' companies, ' +
         fmtVal(r.shortlisted === undefined ? 0 : r.shortlisted) + ' shortlisted.' +
-        (r.today_qa_needed ? QA_AGAIN : ''), 'ok');
+        todayQaMessage(r), 'ok');
       await loadFlow();
     } catch (e) {
       notify(msg, e.message, 'err');
@@ -1033,6 +1063,15 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     sub.className = 'cell-sub';
     sub.textContent = 'Config ' + String(d.config_hash || '—').slice(0, 8) + ' from ' + (d.config_source || '—');
     banner.appendChild(sub);
+    var qaText = todayQaMessage(d);
+    if (qaText) {
+      var qaStatus = document.createElement('span');
+      qaStatus.className = 'cell-sub';
+      qaStatus.setAttribute('role', 'status');
+      qaStatus.setAttribute('data-testid', 'today-qa-status');
+      qaStatus.textContent = qaText.trim();
+      banner.appendChild(qaStatus);
+    }
 
     var form = $('settings-form');
     form.innerHTML = '';
@@ -1141,7 +1180,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
         notify(msg, 'Saved — sheet: ' + fmtVal(d.sheet_sync) + ', rescored ' +
           fmtVal(r.scored === undefined ? 0 : r.scored) + ' companies, ' +
           fmtVal(r.shortlisted === undefined ? 0 : r.shortlisted) + ' shortlisted.' +
-          (d.today_qa_needed ? QA_AGAIN : ''), 'ok');
+          todayQaMessage(d), 'ok');
       }
     } catch (e) {
       showSettingsErrors(e, msg);
@@ -1330,8 +1369,19 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     'This fetches the feed in a real browser, which bypasses the site\'s bot checks. ' +
     'Use it only for a site you have permission to read.';
 
+  function browserAvailable() {
+    var cap = (state.settings && state.settings.browser) || null;
+    return !!(cap && cap.available);
+  }
+
+  function browserUnavailableReason() {
+    var cap = (state.settings && state.settings.browser) || null;
+    return (cap && cap.reason) || 'not configured on this install';
+  }
+
   function renderSources() {
     var list = (state.settings && state.settings.sources) || [];
+    var browserOk = browserAvailable();
     $('sources-body').innerHTML = list.map(function (s) {
       var t = String(s.track === null || s.track === undefined ? '' : s.track);
       var track = t ? (/^track/i.test(t) ? t : 'Track ' + t) : '—';
@@ -1359,13 +1409,23 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
         '<td><button type="button" class="switch" role="switch" data-action="source-use-browser" data-key="' + esc(s.key) +
           '" aria-checked="' + (s.use_browser ? 'true' : 'false') +
           '" aria-label="Use browser for ' + esc(s.key) +
-          '" data-testid="source-use-browser-' + esc(s.key) + '">' +
+          '"' + (!browserOk && !s.use_browser ?
+            ' disabled title="Unavailable: ' + esc(browserUnavailableReason()) + '"' : '') +
+          ' data-testid="source-use-browser-' + esc(s.key) + '">' +
           '<span class="switch-track" aria-hidden="true"></span>' +
           '<span>' + (s.use_browser ? 'On' : 'Off') + '</span></button></td>' +
         '<td>' + (s.removable ? '<button type="button" class="link-btn danger" data-action="source-remove" data-key="' +
           esc(s.key) + '" data-testid="source-remove-' + esc(s.key) + '">Remove</button>' : '') + '</td>' +
       '</tr>';
     }).join('') || '<tr><td colspan="9" class="empty">No sources configured.</td></tr>';
+    var browserBox = $('src-use-browser');
+    var browserNote = $('src-browser-note');
+    if (browserBox) browserBox.disabled = !browserOk;
+    if (browserNote) {
+      browserNote.hidden = browserOk;
+      browserNote.textContent = browserOk ? '' :
+        'Use browser is unavailable: ' + browserUnavailableReason() + '.';
+    }
     var picks = $('src-funds');
     var keys = ((state.settings && state.settings.fund_keys) || []).join(',');
     if (picks && picks.getAttribute('data-keys') !== keys) {
@@ -1517,7 +1577,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
         fund_key: v.fund_key, vehicle_key: v.vehicle_key, changes: changes, note: '' } });
       await loadFunds();
       if (state.tab === 'changes') loadChanges();
-      notify(msg, v.vehicle_name + ' saved. Logged in Changes. Sheet: ' + fmtVal(d.sheet_sync) + '.' + (d.today_qa_needed ? QA_AGAIN : ''), 'ok');
+      notify(msg, v.vehicle_name + ' saved. Logged in Changes. Sheet: ' + fmtVal(d.sheet_sync) + '.' + todayQaMessage(d), 'ok');
     } catch (e) {
       var errs = e.body && e.body.errors;
       err.textContent = errs ? Object.keys(errs).map(function (k) { return k + ': ' + errs[k]; }).join(' · ') : e.message;
@@ -1540,7 +1600,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
       await loadFunds();
       if (state.tab === 'changes') loadChanges();
       notify($('funds-msg'), fundName(key) + ' is ' + (turnOn ? 'on' : 'paused') +
-        '. Logged in Changes. Sheet: ' + fmtVal(d.sheet_sync) + '.', 'ok');
+        '. Logged in Changes. Sheet: ' + fmtVal(d.sheet_sync) + '.' + todayQaMessage(d), 'ok');
     } catch (e) {
       notify($('funds-msg'), e.message, 'err');
     }
@@ -1563,7 +1623,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
       $('add-fund').reset();
       await loadFunds();
       if (state.tab === 'changes') loadChanges();
-      notify($('funds-msg'), 'Fund added. Logged in Changes. Sheet: ' + fmtVal(d.sheet_sync) + '.', 'ok');
+      notify($('funds-msg'), 'Fund added. Logged in Changes. Sheet: ' + fmtVal(d.sheet_sync) + '.' + todayQaMessage(d), 'ok');
     } catch (e) {
       var errs = e.body && e.body.errors;
       notify($('funds-msg'), errs ? Object.keys(errs).map(function (k) { return k + ': ' + errs[k]; }).join(' · ') : e.message, 'err');
@@ -1577,7 +1637,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
     try {
       var d = await api(path, { method: 'POST', body: body });
       await loadSettings(true);
-      notify(msg, okText + ' Sheet: ' + fmtVal(d.sheet_sync) + '.' + (d.today_qa_needed ? QA_AGAIN : ''), 'ok');
+      notify(msg, okText + ' Sheet: ' + fmtVal(d.sheet_sync) + '.' + todayQaMessage(d), 'ok');
       return true;
     } catch (e) {
       notify(msg, e.message, 'err');
@@ -1662,7 +1722,7 @@ var QA_AGAIN = ' Today now waits for the Hermes check again — run `founder-rad
       src.enabled = next;
       renderSources();
       notify(msg, 'Source "' + key + '" turned ' + (next ? 'on' : 'off') + '. Sheet: ' + fmtVal(d.sheet_sync) + '.' +
-        (d.today_qa_needed ? QA_AGAIN : ''), 'ok');
+        todayQaMessage(d), 'ok');
     } catch (e) {
       notify(msg, e.message, 'err');
       if (btn) btn.disabled = false;

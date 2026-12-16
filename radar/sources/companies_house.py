@@ -155,6 +155,7 @@ class SweepPage:
     hits: int
     items: list[dict]
     truncated: bool = False
+    not_found: bool = False
 
     @property
     def complete(self) -> bool:
@@ -221,6 +222,8 @@ class CompaniesHouseAdapter:
                     self.stats["pages"] += 1
                     if page.truncated:
                         self.stats["truncated_pages"] += 1
+                    if page.not_found:
+                        self.stats["not_found_pages"] += 1
                     for raw in page.items:
                         item = self._to_raw_item(raw, tier, earliest, today)
                         if item is None:
@@ -232,6 +235,20 @@ class CompaniesHouseAdapter:
                         self.stats["yielded"] += 1
                         yield item
 
+        # The documented 404 means "no matching companies" for one query — but
+        # a sweep where EVERY (window, tier) request 404s is not a quiet week:
+        # thousands of companies incorporate daily in the tier SICs, so total
+        # silence means the endpoint was removed, renamed, or is rejecting the
+        # filter set. That is the same "200 OK, looks like a quiet week"
+        # failure the truncation check exists for, so it must surface.
+        if self.stats["pages"] and self.stats["pages"] == self.stats["not_found_pages"]:
+            raise SourceError(
+                self.key,
+                f"advanced-search returned 404 for all {self.stats['pages']} "
+                "window/SIC requests — the endpoint is gone or the filters are "
+                "rejected, not an empty fortnight",
+            )
+
     # -------------------------------------------------------------- private
 
     @staticmethod
@@ -241,6 +258,7 @@ class CompaniesHouseAdapter:
             "pages": 0,
             "truncated_pages": 0,
             "raw_items": 0,
+            "not_found_pages": 0,
             "dropped_denylist": 0,
             "dropped_out_of_window": 0,
             "dropped_duplicate": 0,
@@ -273,10 +291,10 @@ class CompaniesHouseAdapter:
         codes: tuple[str, ...],
         window_days: int,
     ) -> Iterator[SweepPage]:
-        hits, items = self._request(http, api_key, start, end, codes)
+        hits, items, not_found = self._request(http, api_key, start, end, codes)
 
         if hits <= len(items):
-            yield SweepPage(start, end, tier, hits, items)
+            yield SweepPage(start, end, tier, hits, items, not_found=not_found)
             return
 
         # MANDATORY truncation check (04-sources §3.2). `hits > len(items)` means
@@ -312,7 +330,7 @@ class CompaniesHouseAdapter:
 
     def _request(
         self, http: Any, api_key: str, start: date, end: date, codes: tuple[str, ...]
-    ) -> tuple[int, list[dict]]:
+    ) -> tuple[int, list[dict], bool]:
         params = {
             "incorporated_from": start.isoformat(),
             "incorporated_to": end.isoformat(),
@@ -336,9 +354,18 @@ class CompaniesHouseAdapter:
         if resp.status == 429:
             raise SourceError(self.key, "429 — rate limit breached; back off before retrying")
         # The documented advanced-search 404 means no matching companies,
-        # unlike profile endpoints where it means a missing resource.
+        # unlike profile endpoints where it means a missing resource. A 404
+        # whose body is the *web frontend's* HTML error page is different —
+        # it means the API route no longer exists at all, so fail loudly.
         if resp.status == 404:
-            return 0, []
+            body = getattr(resp, "text", "") or ""
+            if "<html" in body[:2000].lower():
+                raise SourceError(
+                    self.key,
+                    "404 with an HTML page from advanced-search — the endpoint "
+                    "is gone, not empty",
+                )
+            return 0, [], True
         if not resp.ok:
             raise SourceError(self.key, f"HTTP {resp.status} from advanced-search")
 
@@ -369,7 +396,7 @@ class CompaniesHouseAdapter:
                 f"{hits} hits but 0 items for {start.isoformat()}..{end.isoformat()} "
                 "— the advanced-search payload changed shape",
             )
-        return hits, list(items)
+        return hits, list(items), False
 
     def _to_raw_item(
         self, raw: dict, tier: str, earliest: date, today: date

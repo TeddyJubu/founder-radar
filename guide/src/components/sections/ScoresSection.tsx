@@ -68,7 +68,7 @@ export function ScoresSection() {
                   </Badge>
                 </div>
                 <p className="mt-2 text-sm text-muted-foreground">{fund.mandate}</p>
-                <Accordion type="multiple" className="mt-4">
+                <Accordion multiple className="mt-4">
                   {fund.vehicles.map((v) => (
                     <AccordionItem key={v.key} value={v.key}>
                       <AccordionTrigger className="text-left text-sm">

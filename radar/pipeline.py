@@ -24,6 +24,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -85,9 +88,12 @@ class _RunLLM:
         self.client = client
         self.result = result
         self.model_id = getattr(client, "model_id", None)
+        self.concurrent_safe = bool(getattr(client, "concurrent_safe", False))
+        self._count_lock = threading.Lock()
 
     def complete(self, **kwargs):
-        self.result.llm_calls += 1
+        with self._count_lock:
+            self.result.llm_calls += 1
         return self.client.complete(**kwargs)
 
 
@@ -384,7 +390,9 @@ def _atomic(db: Db) -> Iterator[None]:
     """One transaction around a company's score writes — or the caller's, when
     it already opened one. Rows, components, obsolete-row deletes and the
     snapshot land together or not at all."""
-    if db.conn.in_transaction:
+    in_tx = (db.in_transaction if hasattr(db, "in_transaction")
+             else db.conn.in_transaction)
+    if in_tx:
         yield
         return
     with db.tx():
@@ -570,11 +578,17 @@ def rescore_all(db: Db, cfg: Any, *, today: date | None = None) -> dict[str, Any
     / `derive_updates` cores the pydantic path uses, so the two cannot drift
     (09-test-plan §8, `test_rescore_bulk_equals_daily`).
     """
+    today = today or date.today()
+    return _bulk_score_pass(db, cfg, today=today)
+
+
+def _bulk_score_pass(db: Db, cfg: Any, *, today: date,
+                     config_hash: str | None = None) -> dict[str, Any]:
+    """The bulk scorer shared by `rescore_all` and the daily stage ⑥."""
     from radar.score.criteria import attributes_for
 
-    today = today or date.today()
     attributes = tuple(attributes_for(cfg))
-    config_hash = cfg.hash()
+    config_hash = config_hash or cfg.hash()
     stamp = now_iso()
 
     # --- three reads: everything stage ⑥ needs, none of it per-company
@@ -591,6 +605,7 @@ def rescore_all(db: Db, cfg: Any, *, today: date | None = None) -> dict[str, Any
     component_rows: list[tuple] = []      # (company_id, fund_key, vehicle, key, label, sub, weight, contribution, evidence)
     qualified_updates: list[tuple] = []   # (qualified, updated_at, company_id)
     shortlisted = 0
+    shortlisted_ids: set[str] = set()
     snapshots = []
 
     for row in companies:
@@ -607,6 +622,7 @@ def rescore_all(db: Db, cfg: Any, *, today: date | None = None) -> dict[str, Any
             score_rows.append(score_row)
             if score_row[7] == "shortlist":
                 snapshots.append(snapshot.from_bulk(score_row, components))
+                shortlisted_ids.add(row["id"])
             shortlisted += 1 if score_row[7] == "shortlist" else 0
             for comp in components:
                 component_rows.append((row["id"],) + comp)
@@ -666,7 +682,7 @@ def rescore_all(db: Db, cfg: Any, *, today: date | None = None) -> dict[str, Any
         snapshot.replace_day(db, stamp[:10], snapshots)
 
     return {"scored": len(companies), "shortlisted": shortlisted,
-            "config_hash": config_hash}
+            "shortlisted_ids": shortlisted_ids, "config_hash": config_hash}
 
 
 def _dict_company(row: Mapping[str, Any], founders: list[dict],
@@ -721,6 +737,9 @@ def _bulk_score_rows(company: dict, cfg: Any, attributes: tuple[str, ...], *,
     # geography as unknown and the bulk path drifts from the daily path.
     company["geography"] = company.get("hq_region")
 
+    if company.get("discovery_route") == "registry" and not is_qualified(company, cfg):
+        return None
+
     gate = apply_freshness_gates(company, cfg, today=today)
     if not gate.passed:
         return [(_score_row(
@@ -728,9 +747,6 @@ def _bulk_score_rows(company: dict, cfg: Any, attributes: tuple[str, ...], *,
             gate.reason, f"Rejected: {gate.reason} ({gate.detail}).",
             list(gate.flags), config_hash, scored_at), [])
             for f in cfg.funds]
-
-    if company.get("discovery_route") == "registry" and not is_qualified(company, cfg):
-        return None
 
     edge, edge_parts = _edge_parts(company, cfg, today=today)
     edge_components = [
@@ -1198,6 +1214,7 @@ def extract_stage(items: Iterable[Any], cfg: Any, *, use_llm: bool,
     prompt = effective(db, "extract.system")
     ctx.system_prompt, ctx.prompt_version = prompt.text, prompt.version
     out: list[Any] = []
+    work: list[Any] = []
     for item in items:
         structured = getattr(item, "structured", None) or {}
         # Companies House has a company number; TTO adapters stamp
@@ -1207,7 +1224,18 @@ def extract_stage(items: Iterable[Any], cfg: Any, *, use_llm: bool,
                 or structured.get("extraction_method") == "structured"):
             out.append(item)
             continue
-        record = extract(item, ctx)
+        out.append(item)
+        work.append(item)
+
+    workers = _extract_workers(ctx.llm)
+    if workers > 1 and len(work) > 1:
+        with ThreadPoolExecutor(max_workers=min(workers, len(work)),
+                                thread_name_prefix="radar-extract") as pool:
+            records = list(pool.map(lambda it: extract(it, ctx), work))
+    else:
+        records = [extract(it, ctx) for it in work]
+
+    for item, record in zip(work, records):
         if record.is_usable:
             # `RawItem` is a frozen dataclass, so a plain attribute assignment
             # raised `FrozenInstanceError` and took the whole extract stage —
@@ -1216,8 +1244,22 @@ def extract_stage(items: Iterable[Any], cfg: Any, *, use_llm: bool,
             # `object.__setattr__` is how a frozen dataclass is annotated
             # after the fact; the declared fields stay immutable.
             object.__setattr__(item, "extraction", record)
-        out.append(item)
     return out
+
+
+DEFAULT_EXTRACT_WORKERS = 2
+
+
+def _extract_workers(llm: Any) -> int:
+    if llm is None or not getattr(llm, "concurrent_safe", False):
+        return 1
+    raw = os.environ.get("RADAR_EXTRACT_WORKERS", "").strip()
+    if not raw:
+        return DEFAULT_EXTRACT_WORKERS
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return DEFAULT_EXTRACT_WORKERS
 
 
 def enrich_stage(db: Db, cfg: Any, http: Any, *, api_key: str | None = None,
@@ -1381,27 +1423,32 @@ def _run_pipeline(
         # ⑥ gate + score every company. The qualification gate inside
         # `evaluate` keeps unqualified registry companies out of scoring, and
         # re-checks them on every run — they are never rejected (06-scoring §3).
-        candidates = db.query(
-            "SELECT id FROM company WHERE merged_into IS NULL"
-        )
+        score_today = now or date.today()
         # A scoped run refreshes one fund, so its counters must read that fund
         # only — another fund's row is left over from an earlier run, not a
         # result of this one.
         scope_sql = " AND fund_key = ?" if fund_key else ""
         scope_params: tuple = (fund_key,) if fund_key else ()
 
-        for row in candidates:
-            count = score_company(db, row["id"], cfg, today=now or date.today(),
-                                  fund_key=fund_key)
-            if count == 0:
-                continue
-            tier = db.scalar(
-                "SELECT tier FROM score WHERE company_id = ? AND tier = 'shortlist'"
-                + scope_sql + " LIMIT 1",
-                (row["id"], *scope_params),
+        if fund_key is None:
+            bulk = _bulk_score_pass(db, cfg, today=score_today)
+            result.shortlisted = len(bulk["shortlisted_ids"])
+        else:
+            candidates = db.query(
+                "SELECT id FROM company WHERE merged_into IS NULL"
             )
-            if tier == "shortlist":
-                result.shortlisted += 1
+            for row in candidates:
+                count = score_company(db, row["id"], cfg, today=score_today,
+                                      fund_key=fund_key)
+                if count == 0:
+                    continue
+                tier = db.scalar(
+                    "SELECT tier FROM score WHERE company_id = ? AND tier = 'shortlist'"
+                    + scope_sql + " LIMIT 1",
+                    (row["id"], *scope_params),
+                )
+                if tier == "shortlist":
+                    result.shortlisted += 1
 
         # Today QA — veto only. Scoring is already written; a reject hides
         # the card from Today / digest / the sheet without touching `score`.

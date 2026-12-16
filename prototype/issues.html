@@ -2,31 +2,64 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
 <title>Issues — UK Founder Radar</title>
+<link rel="stylesheet" href="/tokens.css">
 <style>
-body { margin: 0; background: var(--bg, #f5f5f7); color: var(--label, #18202a); font: 16px/1.6 var(--sans, system-ui); }
-main { max-width: 1000px; margin: auto; padding: 32px 20px 64px; }
+body { margin: 0; background: var(--bg-2, #f5f5f7); color: var(--label, #18202a);
+       font: var(--body, 16px)/var(--body-lh, 1.6) var(--font, system-ui); }
+main { max-width: 880px; margin: auto; padding: var(--s6, 32px) var(--s5, 20px) var(--s8, 64px); }
 header, nav, .summary { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
-header { justify-content: space-between; border-bottom: 1px solid var(--separator, #ddd); padding-bottom: 20px; }
+header { justify-content: space-between; border-bottom: 0.5px solid var(--separator, #ddd); padding-bottom: var(--s5, 20px); }
+nav { gap: var(--s2, 8px); }
+nav a {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3, 12px);
+  border-radius: 999px; background: var(--bg-3, #fff); color: var(--blue, #175cd3);
+  font: 600 var(--subhead, 15px)/1 var(--font, system-ui); text-decoration: none;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 10px rgba(0,0,0,.04);
+  transition: background .2s var(--spring, ease);
+}
+nav a:hover { background: color-mix(in srgb, var(--blue, #175cd3) 10%, var(--bg-3, #fff)); }
+:focus-visible { outline: 3px solid var(--blue, #175cd3); outline-offset: 2px; }
 a { color: var(--blue, #175cd3); text-underline-offset: 3px; }
-h1 { margin: 0; font-size: 32px; letter-spacing: -.03em; }
-h2 { font-size: 21px; margin: 0 0 10px; }
-h3 { font-size: 17px; margin: 20px 0 6px; }
+h1 { margin: 0; font-size: var(--large-title, 32px); line-height: var(--large-title-lh, 1.25); letter-spacing: -.02em; }
+h2 { font-size: var(--title3, 20px); line-height: var(--title3-lh, 1.3); margin: 0 0 10px; }
+h3 { font-size: var(--headline, 17px); margin: 20px 0 6px; }
 p { margin: 8px 0; }
 .muted { color: var(--label-2, #555); }
-.banner, article, .summary > div { background: var(--bg-3, white); border: 1px solid var(--separator, #ddd); border-radius: 16px; padding: 22px; }
-.banner { margin: 24px 0; border-left: 5px solid #b7791f; }
+.banner, article, .summary > div {
+  background: var(--bg-3, white); border: 0.5px solid var(--separator, #ddd);
+  border-radius: var(--r-card, 16px); padding: var(--s5, 22px);
+  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 10px rgba(0,0,0,.04);
+}
+.banner { margin: 24px 0; border-left: 4px solid var(--orange, #b7791f); }
 .summary { align-items: stretch; margin: 24px 0; }
 .summary > div { flex: 1 1 180px; }
-.summary strong { display: block; font-size: 26px; }
+.summary strong {
+  display: block; font-size: var(--title2, 26px); line-height: var(--title2-lh, 1.25);
+  font-variant-numeric: tabular-nums; margin-bottom: 4px;
+}
 article { margin: 16px 0; }
-.badge { display: inline-block; border-radius: 20px; padding: 3px 10px; background: #fff1d6; color: #754600; font-size: 13px; font-weight: 650; margin-bottom: 10px; }
-.status { background: #e8f5ed; color: #185b36; }
-.note { border-left: 3px solid var(--separator, #bbb); padding-left: 16px; }
+article h2 { margin-top: 2px; }
+.badge {
+  display: inline-block; border-radius: 999px; padding: 3px 10px;
+  background: color-mix(in srgb, var(--orange, #a65400) 16%, transparent); color: var(--orange, #a65400);
+  font-size: var(--caption, 13px); line-height: var(--caption-lh, 1.3); font-weight: 600; margin-bottom: 10px;
+}
+.status { background: color-mix(in srgb, var(--green, #1e7d37) 16%, transparent); color: var(--green, #1e7d37); }
+.note {
+  background: var(--bg-3, white); border: 0.5px solid var(--separator, #ddd);
+  border-left: 4px solid var(--separator, #bbb); border-radius: var(--r-card, 16px);
+  padding: var(--s5, 22px); margin: 24px 0;
+}
 li { margin: 8px 0; }
-footer { margin-top: 30px; }
+footer { margin-top: var(--s6, 30px); font-size: var(--footnote, 13px); }
+@media (max-width: 560px) {
+  h1 { font-size: 28px; line-height: 34px; }
+  .banner, article, .note, .summary > div { padding: var(--s4, 16px); }
+}
 </style>
 </head>
 <body>

@@ -248,15 +248,24 @@ def find_company_name(title: str, text: str, html: str, jsonld: dict | None = No
     return None
 
 
-def find_hq_country(title: str, text: str) -> str | None:
-    """Return an ISO-3166-1 alpha-2 code only for explicit HQ wording."""
+def find_hq_country_match(title: str, text: str) -> tuple[str, str] | None:
+    """`(iso2, verbatim matched span)` for explicit HQ wording, or None."""
     haystack = "\n".join(part for part in (title or "", text or "") if part)
     matches = [
-        (match.start(), country)
+        (match.start(), country, match.group(0))
         for country, pattern in _HQ_COUNTRY_PATTERNS
         if (match := pattern.search(haystack)) is not None
     ]
-    return min(matches)[1] if matches else None
+    if not matches:
+        return None
+    _, country, span = min(matches)
+    return country, span
+
+
+def find_hq_country(title: str, text: str) -> str | None:
+    """Return an ISO-3166-1 alpha-2 code only for explicit HQ wording."""
+    found = find_hq_country_match(title, text)
+    return found[0] if found else None
 
 
 def find_one_line_description(text: str, company_name: str) -> str | None:
@@ -323,9 +332,13 @@ def heuristic_extract(
         data["rejection_reason"] = "no_company_identified"
         return Extraction.model_validate(data)
 
-    hq_country = find_hq_country(title, text)
-    if hq_country:
+    hq = find_hq_country_match(title, text)
+    if hq:
+        hq_country, hq_span = hq
         data["hq_country_iso2"] = hq_country
+        # Grounding can only keep this when the span is verbatim in the body —
+        # a title-only match stays unevidenced and flags the record for review.
+        data["evidence_quote_hq"] = _sentence_containing(text, hq_span)
 
     description = find_one_line_description(text, name)
     if description:

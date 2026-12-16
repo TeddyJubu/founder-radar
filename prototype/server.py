@@ -24,6 +24,7 @@ Stdlib only: no FastAPI, no npm, no build step.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import logging
 import os
@@ -75,12 +76,52 @@ TODAY_DIAGNOSTIC_LABELS = {
 TODAY_DIAGNOSTIC_ORDER = tuple(TODAY_DIAGNOSTIC_LABELS)
 
 
+@functools.lru_cache(maxsize=8)
+def _parse_config_json(payload: str) -> Any:
+    from radar.config.loader import parse_snapshot
+
+    return parse_snapshot(payload)
+
+
+@functools.lru_cache(maxsize=8)
+def _config_hash_json(payload: str) -> str | None:
+    cfg = _parse_config_json(payload)
+    return cfg.hash() if cfg is not None else None
+
+
 def _is_http_url(value: str | None) -> bool:
     """Only real web URLs count as provenance links on Today."""
     if not value:
         return False
-    parsed = urlsplit(str(value).strip())
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    text = str(value).strip().lower()
+    if text.startswith("http://"):
+        rest = text[7:]
+    elif text.startswith("https://"):
+        rest = text[8:]
+    else:
+        return False
+    return bool(rest) and rest[0] not in "/?#"
+
+
+_WRITE_GENERATION = 0
+_CACHE_LIMIT = 32
+_CACHE_LOCK = threading.Lock()
+_SOURCE_CACHE: dict[tuple, tuple[sqlite3.Connection, set[str]]] = {}
+_TODAY_CACHE: dict[tuple, tuple[sqlite3.Connection, dict]] = {}
+
+
+def _bump_write_generation() -> None:
+    global _WRITE_GENERATION
+    _WRITE_GENERATION += 1
+
+
+def _db_version(conn: sqlite3.Connection) -> tuple[int, int, int]:
+    try:
+        row = conn.execute("PRAGMA data_version").fetchone()
+        external = int(row[0]) if row else 0
+    except sqlite3.OperationalError:
+        external = 0
+    return external, _WRITE_GENERATION, int(getattr(conn, "total_changes", 0))
 
 
 def _active_config_hash(conn: sqlite3.Connection) -> str | None:
@@ -102,10 +143,7 @@ def _active_config_hash(conn: sqlite3.Connection) -> str | None:
         row = None
     if not row or not row["config_json"]:
         return None
-    from radar.config.loader import parse_snapshot
-
-    cfg = parse_snapshot(row["config_json"])
-    return cfg.hash() if cfg is not None else None
+    return _config_hash_json(row["config_json"])
 
 
 def _is_registry_route(route: str | None) -> bool:
@@ -167,6 +205,21 @@ def _vehicle_by_key(config: Any, vehicle_key: str | None) -> Any:
     return None
 
 
+def _qa_state(
+    conn: sqlite3.Connection,
+    company_id: str,
+    cache: dict[str, str | None] | None = None,
+) -> str | None:
+    if cache is not None and company_id in cache:
+        return cache[company_id]
+    from radar.qa.today import qa_state
+
+    state = qa_state(conn, company_id)
+    if cache is not None:
+        cache[company_id] = state
+    return state
+
+
 def _today_block_reason(
     conn: sqlite3.Connection,
     row: sqlite3.Row,
@@ -175,6 +228,7 @@ def _today_block_reason(
     today: date,
     config_hash: str | None = None,
     check_qa: bool = True,
+    qa_cache: dict[str, str | None] | None = None,
 ) -> str | None:
     """First freshness / venture-signal reason a company cannot occupy Today.
 
@@ -198,11 +252,10 @@ def _today_block_reason(
         return reason
     if not check_qa:
         return None
-    from radar.qa.today import qa_state
 
     # Same rule as the Sheet, the digest and the ping (radar.qa.today.is_withheld):
     # a reject, or a check that never completed, keeps the card off Today.
-    state = qa_state(conn, _row_company_id(row))
+    state = _qa_state(conn, _row_company_id(row), qa_cache)
     if state == "reject":
         return "hermes_rejected"
     if state != "pass":
@@ -243,7 +296,6 @@ def _config(conn: sqlite3.Connection | None = None) -> Any:
     without a redeploy. Code defaults are only the fallback for a fresh db.
     """
     from radar.config.defaults import default_config
-    from radar.config.loader import parse_snapshot
 
     if conn is not None:
         try:
@@ -255,7 +307,7 @@ def _config(conn: sqlite3.Connection | None = None) -> Any:
             row = None
         payload = row["config_json"] if row else None
         if payload:
-            cfg = parse_snapshot(payload)
+            cfg = _parse_config_json(payload)
             if cfg is not None:
                 return cfg
     return default_config()
@@ -579,13 +631,23 @@ def _today_review_date() -> str:
 
 
 def _http_source_company_ids(conn: sqlite3.Connection) -> set[str]:
-    return {
+    key = (id(conn), *_db_version(conn))
+    with _CACHE_LOCK:
+        cached = _SOURCE_CACHE.get(key)
+        if cached is not None and cached[0] is conn:
+            return cached[1]
+    ids = {
         row["company_id"]
         for row in conn.execute(
             "SELECT company_id, source_url FROM company_source"
         )
         if _is_http_url(row["source_url"])
     }
+    with _CACHE_LOCK:
+        _SOURCE_CACHE[key] = (conn, ids)
+        while len(_SOURCE_CACHE) > _CACHE_LIMIT:
+            _SOURCE_CACHE.pop(next(iter(_SOURCE_CACHE)))
+    return ids
 
 
 def _eligible_today_company_ids(
@@ -595,6 +657,7 @@ def _eligible_today_company_ids(
     today: date,
     config_hash: str | None,
     include_pending: bool = False,
+    qa_cache: dict[str, str | None] | None = None,
 ) -> set[str]:
     """Companies that can actually appear on Today, before daily decisions.
 
@@ -624,13 +687,11 @@ def _eligible_today_company_ids(
             continue
         if _today_block_reason(
             conn, row, config, today=today, config_hash=config_hash,
-            check_qa=not include_pending,
+            check_qa=not include_pending, qa_cache=qa_cache,
         ):
             continue
-        if include_pending:
-            from radar.qa.today import qa_state
-            if qa_state(conn, row["company_id"]) == "reject":
-                continue
+        if include_pending and _qa_state(conn, row["company_id"], qa_cache) == "reject":
+            continue
         eligible.add(row["company_id"])
     return eligible
 
@@ -644,6 +705,7 @@ def _today_eligibility_diagnostics(
     limit: int,
     shown_ids: set[str],
     config_hash: str | None,
+    qa_cache: dict[str, str | None] | None = None,
 ) -> dict:
     """Explain the Today drop-off using the same final gates as the queue.
 
@@ -696,6 +758,7 @@ def _today_eligibility_diagnostics(
         reviewable_companies += 1
         blocked = _today_block_reason(
             conn, row, config, today=today, config_hash=config_hash,
+            qa_cache=qa_cache,
         )
         if blocked:
             # QA cannot load a card without provenance. Report that concrete
@@ -1286,13 +1349,36 @@ def _funding_phrase(gbp: Any, original: Any) -> str:
 
 
 def build_today(conn: sqlite3.Connection, limit: int = 100, fund: str | None = None) -> dict:
-    config = _config(conn)
-    vehicles = _vehicles(conn)
     today = date.today()
     review_date = today.isoformat()
     config_hash = _active_config_hash(conn)
+    key = (id(conn), _db_version(conn), today.isoformat(), review_date,
+           config_hash, fund, limit)
+    with _CACHE_LOCK:
+        cached = _TODAY_CACHE.get(key)
+        if cached is not None and cached[0] is conn:
+            return cached[1]
+    result = _build_today(conn, limit, fund, today, review_date, config_hash)
+    with _CACHE_LOCK:
+        _TODAY_CACHE[key] = (conn, result)
+        while len(_TODAY_CACHE) > _CACHE_LIMIT:
+            _TODAY_CACHE.pop(next(iter(_TODAY_CACHE)))
+    return result
+
+
+def _build_today(
+    conn: sqlite3.Connection,
+    limit: int,
+    fund: str | None,
+    today: date,
+    review_date: str,
+    config_hash: str | None,
+) -> dict:
+    config = _config(conn)
+    vehicles = _vehicles(conn)
+    qa_cache: dict[str, str | None] = {}
     eligible_ids = _eligible_today_company_ids(
-        conn, config, today=today, config_hash=config_hash,
+        conn, config, today=today, config_hash=config_hash, qa_cache=qa_cache,
     )
     reviewed_ids = {
         row["company_id"] for row in conn.execute(
@@ -1384,6 +1470,7 @@ def build_today(conn: sqlite3.Connection, limit: int = 100, fund: str | None = N
     for r in rows:
         if _today_block_reason(
             conn, r, config, today=today, config_hash=config_hash,
+            qa_cache=qa_cache,
         ):
             continue
         passing.append(r)
@@ -1562,10 +1649,12 @@ def build_today(conn: sqlite3.Connection, limit: int = 100, fund: str | None = N
         limit=limit,
         shown_ids={row["company_id"] for row in out},
         config_hash=config_hash,
+        qa_cache=qa_cache,
     )
 
     all_unreviewed = _eligible_today_company_ids(
         conn, config, today=today, config_hash=config_hash, include_pending=True,
+        qa_cache=qa_cache,
     )
     daily_ids = {r["company_id"] for r in conn.execute(
         "SELECT company_id FROM daily_review WHERE review_date = ?", (review_date,))}
@@ -1778,7 +1867,13 @@ def admin_get(conn: sqlite3.Connection, path: str) -> tuple[int, dict]:
         if path == "/api/admin/flow":
             return 200, build_flow(db.conn, active_config_hash=_active_config_hash(conn))
         if path == "/api/admin/settings":
-            return 200, settings.settings_view(db)
+            view = settings.settings_view(db)
+            # Whether "Use browser" can actually run here — the UI disables
+            # the toggle rather than recommend a fetch that must fail.
+            from radar.fetch.browser import capability
+
+            view["browser"] = capability()
+            return 200, view
         if path == "/api/admin/funds":
             from radar.config.models import STAGES
             return 200, {"vehicles": settings.funds_view(db), "stages": list(STAGES)}
@@ -1921,18 +2016,32 @@ def admin_post(conn: sqlite3.Connection, path: str, body: dict) -> tuple[int, di
                     "/api/admin/sources/use-browser"):
             try:
                 if path.endswith("/add"):
+                    ignore = bool(body.get("ignore_robots"))
+                    browser = bool(body.get("use_browser"))
+                    unavailable = _browser_unavailable(browser)
+                    if unavailable:
+                        return 400, {"error": unavailable}
+                    from radar.admin import source_check
+
                     applied = settings.add_feed_source(
                         db, str(body.get("name") or ""), str(body.get("url") or ""),
                         funds=body.get("funds"),
-                        ignore_robots=bool(body.get("ignore_robots")),
-                        use_browser=bool(body.get("use_browser")),
-                        note=note)
+                        ignore_robots=ignore,
+                        use_browser=browser,
+                        note=note,
+                        check=lambda k, u: source_check.check_feed(
+                            k, u, ignore_robots=ignore or browser,
+                            use_browser=browser))
                 elif path.endswith("/remove"):
                     applied = settings.remove_source(db, str(body.get("key") or ""), note=note)
                 elif path.endswith("/use-browser"):
+                    browser = bool(body.get("use_browser"))
+                    unavailable = _browser_unavailable(browser)
+                    if unavailable:
+                        return 400, {"error": unavailable}
                     applied = settings.set_source_use_browser(
                         db, str(body.get("key") or ""),
-                        bool(body.get("use_browser")), note=note)
+                        browser, note=note)
                 elif path.endswith("/ignore-robots"):
                     applied = settings.set_source_ignore_robots(
                         db, str(body.get("key") or ""),
@@ -1975,6 +2084,24 @@ def admin_post(conn: sqlite3.Connection, path: str, body: dict) -> tuple[int, di
         return 404, {"error": "not found"}
     finally:
         db.close()
+
+
+def _browser_unavailable(requested: bool) -> str | None:
+    """Reject "Use browser" up front when it cannot run on this install.
+
+    Returns the operator-facing reason, or None when the request does not
+    need a browser (or CloakBrowser is installed *and* licensed). The check
+    only looks at capability — no license value is read or logged.
+    """
+    if not requested:
+        return None
+    from radar.fetch.browser import capability
+
+    cap = capability()
+    if cap["available"]:
+        return None
+    return ("Use browser is not available on this install: "
+            f"{cap['reason']}. Leave it unticked and fetch over HTTP instead.")
 
 
 def _admin_db(conn: sqlite3.Connection) -> Any:
@@ -2123,6 +2250,7 @@ def make_handler(conn: sqlite3.Connection):
             if route == "review-again":
                 with write_lock:
                     n = reset_daily_review(conn)
+                    _bump_write_generation()
                 self._json(200, {"ok": True, "reset_count": n})
             elif route == "undo":
                 with write_lock:
@@ -2135,6 +2263,8 @@ def make_handler(conn: sqlite3.Connection):
                     log.exception("admin write failed")
                     self._json(500, {"error": f"Could not save that ({type(exc).__name__})."})
                     return
+                finally:
+                    _bump_write_generation()
                 self._send(code, json.dumps(payload, default=str).encode(),
                            "application/json")
             else:
@@ -2148,7 +2278,10 @@ def make_handler(conn: sqlite3.Connection):
                 self._json(400, {"error": "bad verdict"})
                 return
             with write_lock:
-                receipt = set_verdict_receipt(conn, company_id, verdict)
+                try:
+                    receipt = set_verdict_receipt(conn, company_id, verdict)
+                finally:
+                    _bump_write_generation()
             sheet_sync = mirror_verdict_to_sheet(company_id, verdict)
             self._json(200, {
                 "ok": True,
@@ -2196,7 +2329,10 @@ def make_handler(conn: sqlite3.Connection):
                     return
             try:
                 with write_lock:
-                    kept = undo_verdict(conn, receipt)
+                    try:
+                        kept = undo_verdict(conn, receipt)
+                    finally:
+                        _bump_write_generation()
             except UndoConflict:
                 self._json(409, {"error": "verdict changed since this decision",
                                  "reason": "changed"})

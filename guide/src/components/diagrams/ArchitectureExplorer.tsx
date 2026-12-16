@@ -163,7 +163,7 @@ export function ArchitectureExplorer() {
                       aria-pressed={active}
                       onClick={() => setSelected(item.id)}
                       className={cn(
-                        "rounded-xl border px-3 py-3 text-left transition",
+                        "rounded-xl border px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-border/80 bg-background/80 hover:border-primary/40",
@@ -221,7 +221,7 @@ export function ArchitectureExplorer() {
                   key={id}
                   type="button"
                   onClick={() => setSelected(id)}
-                  className="rounded-full border border-border px-2.5 py-1 text-xs hover:border-primary/50"
+                  className="rounded-full border border-border px-2.5 py-1 text-xs transition-colors hover:border-primary/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {target.label}
                 </button>

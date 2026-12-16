@@ -128,8 +128,22 @@ class Extraction(BaseModel):
         ),
     )
     sector: Optional[str] = Field(None, description="One of: " + ", ".join(SECTORS))
-    stage: Optional[str] = Field(None, description="One of: " + ", ".join(STAGES))
-    hq_city: Optional[str] = None
+    stage: Optional[str] = Field(
+        None,
+        description=(
+            "One of: " + ", ".join(STAGES) + ". Set only when the article "
+            "states the round or stage; copy that span into "
+            "evidence_quote_stage. Null when unstated."
+        ),
+    )
+    hq_city: Optional[str] = Field(
+        None,
+        description=(
+            "City the article says the company is based or headquartered in. "
+            "Copy the span into evidence_quote_hq. Null when unstated — a "
+            "customer, investor or market location is not HQ."
+        ),
+    )
     hq_country_iso2: Optional[str] = Field(
         None,
         pattern=r"^[A-Z]{2}$",
@@ -172,6 +186,15 @@ class Extraction(BaseModel):
     )
     evidence_quote_spinout: Optional[str] = Field(
         None, description="Verbatim span tying the company to a university"
+    )
+    evidence_quote_hq: Optional[str] = Field(
+        None,
+        description=(
+            "Verbatim span stating where the company is based or "
+            "headquartered. Required to keep hq_city / hq_country_iso2 — a "
+            "place that is only a market, customer or investor location is "
+            "not headquarters evidence."
+        ),
     )
 
     # ---- bookkeeping. Written by us, never by the model.
@@ -247,6 +270,7 @@ QUOTE_FIELDS: tuple[str, ...] = (
     "evidence_quote_amount",
     "evidence_quote_stage",
     "evidence_quote_spinout",
+    "evidence_quote_hq",
 )
 
 # Everything the model is allowed to emit. Anything outside this set is ours.

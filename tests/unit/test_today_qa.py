@@ -411,16 +411,39 @@ def test_acl_refresh_only_runs_the_root_owned_copy(tmp_path, monkeypatch):
 
     ran: list[list[str]] = []
     monkeypatch.setattr(subprocess, "run", lambda argv, **kw: ran.append(list(argv)))
+    # Testing path selection, not root behaviour or the heal throttle.
+    monkeypatch.setattr(publish.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(publish, "ACL_HEAL_INTERVAL_S", 0.0)
+    monkeypatch.setattr(publish, "_acl_last_heal", 0.0)
 
     monkeypatch.setattr(publish, "TRUSTED_ACL_SCRIPT", tmp_path / "missing.sh")
     publish._ensure_hermes_acl()
     assert ran == []
+    assert publish._acl_last_heal == 0.0  # a missing script is not a heal
 
     installed = tmp_path / "hermes-acl.sh"
     installed.write_text("#!/bin/sh\n")
     monkeypatch.setattr(publish, "TRUSTED_ACL_SCRIPT", installed)
     publish._ensure_hermes_acl()
     assert ran == [[str(installed)]]
+
+
+def test_acl_refresh_is_skipped_when_running_as_root(tmp_path, monkeypatch):
+    """Root can already read/write ~/.hermes; only the radar uid needs the heal."""
+    import subprocess
+
+    from radar.qa import publish
+
+    ran: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: ran.append(list(argv)))
+    monkeypatch.setattr(publish.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(publish, "_acl_last_heal", 0.0)
+    installed = tmp_path / "hermes-acl.sh"
+    installed.write_text("#!/bin/sh\n")
+    monkeypatch.setattr(publish, "TRUSTED_ACL_SCRIPT", installed)
+
+    publish._ensure_hermes_acl()
+    assert ran == []
 
 
 def test_hermes_subagent_missing_binary(monkeypatch):

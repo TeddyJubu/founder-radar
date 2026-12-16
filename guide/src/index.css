@@ -1,3 +1,4 @@
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@fontsource-variable/geist";
@@ -113,6 +114,76 @@
 
   #root {
     min-height: 100svh;
+  }
+}
+
+@layer components {
+  [data-slot="segmented-control"] {
+    position: relative;
+    display: inline-flex;
+    isolation: isolate;
+    gap: 0.125rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    background: var(--card);
+    padding: 0.125rem;
+  }
+
+  [data-slot="segmented-control-indicator"] {
+    position: absolute;
+    z-index: -1;
+    top: var(--segmented-control-indicator-top);
+    left: var(--segmented-control-indicator-left);
+    width: var(--segmented-control-indicator-width);
+    height: var(--segmented-control-indicator-height);
+    border-radius: var(--radius-md);
+    background: var(--primary);
+    transition-property: top, left, width, height;
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-slot="segmented-control-indicator"][data-activation-direction="none"],
+  [data-slot="segmented-control-indicator"]:not([data-visible]) {
+    transition: none;
+  }
+
+  [data-slot="segmented-control-indicator"]:not([data-visible]) {
+    opacity: 0;
+  }
+
+  [data-slot="segmented-control-item"] {
+    border-radius: var(--radius-md);
+    padding: 0.375rem 0.625rem;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground);
+    transition: color 150ms;
+  }
+
+  [data-slot="segmented-control-item"]:hover {
+    color: var(--foreground);
+  }
+
+  [data-slot="segmented-control-item"][data-checked] {
+    color: var(--primary-foreground);
+  }
+
+  [data-slot="segmented-control-item"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--ring);
+  }
+
+  [data-slot="accordion-panel"] {
+    height: var(--accordion-panel-height);
+    overflow: hidden;
+    transition: height 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-slot="accordion-panel"]:is([data-starting-style], [data-ending-style]) {
+    height: 0;
   }
 }
 

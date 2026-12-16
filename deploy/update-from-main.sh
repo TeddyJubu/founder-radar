@@ -20,6 +20,8 @@ LOG="${RADAR_UPDATE_LOG:-/var/log/founder-radar-update.log}"
 DRY="${RADAR_UPDATE_DRY_RUN:-0}"
 FORCE="${RADAR_UPDATE_FORCE_RESCORE:-0}"
 ALLOW_NONROOT="${RADAR_UPDATE_ALLOW_NONROOT:-0}"
+QA_PENDING="${RADAR_UPDATE_QA_PENDING:-$ROOT/.update-today-qa-pending}"
+QA_RETRY=0
 
 truthy() {
   case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
@@ -121,6 +123,9 @@ remote="$(run_git rev-parse origin/main)"
 if [ "$before" = "$remote" ]; then
   if truthy "$FORCE"; then
     say "already at $before — forced rescore without a pull"
+  elif [ -f "$QA_PENDING" ]; then
+    QA_RETRY=1
+    say "already at $before — retrying pending Today QA without rescore"
   else
     say "already at $before — nothing to do"
     exit 0
@@ -139,7 +144,9 @@ if [ "$DRY" = "1" ]; then
   exit 0
 fi
 
-bash "$APP_DIR/deploy/install.sh"
+if [ "$QA_RETRY" != "1" ]; then
+  bash "$APP_DIR/deploy/install.sh"
+fi
 
 cd "$ROOT"
 run_cli() {
@@ -152,6 +159,7 @@ run_cli() {
   fi
 }
 
+if [ "$QA_RETRY" != "1" ]; then
 run_cli doctor || say "doctor reported issues (see output above)"
 
 # Heal a column-shifted Fund Criteria sheet / poisoned last-good before
@@ -162,10 +170,30 @@ if printf '%s' "$repair_json" | grep -q '"repaired": true'; then
   say "Fund Criteria repaired — forcing full rescore"
   FORCE=1
 fi
+fi
 
 if [ "$before" != "$(run_git rev-parse HEAD)" ] || truthy "$FORCE"; then
   say "rescoring all companies under the current config"
   run_cli rescore --all
+  (umask 077; printf '%s\n' "$(run_git rev-parse HEAD)" > "$QA_PENDING")
+fi
+if [ -f "$QA_PENDING" ]; then
+  say "checking Today after rescore (non-publishing)"
+  qa_json="$(run_cli --json today-qa)"
+  printf '%s\n' "$qa_json"
+  if ! printf '%s' "$qa_json" | "$ROOT/venv/bin/python" -c '
+import json, sys
+r = json.load(sys.stdin)
+required = ("aborted", "incomplete", "uncovered", "skipped", "rules_only")
+if any(k not in r for k in required):
+    raise SystemExit("Today QA report missing required fields")
+if any(r[k] for k in required):
+    raise SystemExit("Today QA unfinished; unchecked cards remain withheld; retry today-qa")
+'; then
+    say "error: post-rescore Today QA did not complete — update needs attention"
+    exit 1
+  fi
+  rm -f -- "$QA_PENDING"
 fi
 
 if command -v systemctl >/dev/null 2>&1; then
