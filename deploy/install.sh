@@ -188,6 +188,15 @@ fi
 
 # Enforce the mode on every run: a hand-edit with a careless umask is the
 # realistic way 0600 becomes 0644 six months from now.
+if grep -q '^CODEX_BIN=' "$ENV_FILE"; then
+  if [ -z "$(sed -n 's/^CODEX_BIN=//p' "$ENV_FILE" | head -1)" ]; then
+    sed -i 's|^CODEX_BIN=.*|CODEX_BIN=/usr/local/bin/founder-radar-codex|' "$ENV_FILE"
+    say "provisioned CODEX_BIN=/usr/local/bin/founder-radar-codex in $ENV_FILE"
+  fi
+else
+  echo "CODEX_BIN=/usr/local/bin/founder-radar-codex" >> "$ENV_FILE"
+  say "provisioned CODEX_BIN=/usr/local/bin/founder-radar-codex in $ENV_FILE"
+fi
 chown "$APP_USER:$APP_USER" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 

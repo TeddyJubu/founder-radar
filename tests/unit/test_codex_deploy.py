@@ -54,6 +54,7 @@ def test_services_wire_codex_without_relaxing_filesystem(name):
     unit = (ROOT / "deploy" / name).read_text()
     assert "EnvironmentFile=/opt/founder-radar/.env" in unit
     assert "Environment=CODEX_HOME=/var/lib/founder-radar-codex" in unit
+    assert "Environment=CODEX_BIN=/usr/local/bin/founder-radar-codex" in unit
     assert "ExecStartPre=/opt/founder-radar/venv/bin/python /usr/local/libexec/founder-radar/codex-preflight.py" in unit
     assert "ProtectSystem=strict" in unit
     assert "ReadWritePaths=/opt/founder-radar/data /opt/founder-radar/logs" in unit
@@ -64,6 +65,47 @@ def test_services_wire_codex_without_relaxing_filesystem(name):
     assert "Group=radar" in unit
     assert "RADAR_AGENT_PROVIDER=codex" not in unit
     assert "LLM_PROVIDER=codex" not in unit
+
+
+@pytest.mark.parametrize("name", UNITS)
+def test_units_declare_canonical_codex_bin_default(name):
+    unit = (ROOT / "deploy" / name).read_text()
+    assert "Environment=CODEX_BIN=/usr/local/bin/founder-radar-codex" in unit
+
+
+def test_installer_provisions_codex_bin_only_when_blank():
+    installer = (ROOT / "deploy/install.sh").read_text()
+    assert "grep -q '^CODEX_BIN=' \"$ENV_FILE\"" in installer
+    assert "sed -i 's|^CODEX_BIN=.*|CODEX_BIN=/usr/local/bin/founder-radar-codex|' \"$ENV_FILE\"" in installer
+    assert 'echo "CODEX_BIN=/usr/local/bin/founder-radar-codex" >> "$ENV_FILE"' in installer
+
+
+def installer_codex_bin_block() -> str:
+    lines = (ROOT / "deploy/install.sh").read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if "grep -q '^CODEX_BIN='" in line)
+    end = next(i for i, line in enumerate(lines[start:], start) if line == "fi" and i > start + 1)
+    return "\n".join(lines[start : end + 1])
+
+
+@pytest.mark.parametrize("contents", ["CODEX_BIN=\n", "CODEX_HOME=/var/lib/founder-radar-codex\n"])
+def test_installer_codex_bin_provisioning_fills_blank(tmp_path, contents):
+    env_file = tmp_path / ".env"
+    env_file.write_text(contents)
+    subprocess.run(
+        ["bash", "-c", f'ENV_FILE="{env_file}"\nsay() {{ :; }}\n{installer_codex_bin_block()}'],
+        check=True,
+    )
+    assert "CODEX_BIN=/usr/local/bin/founder-radar-codex" in env_file.read_text()
+
+
+def test_installer_codex_bin_provisioning_keeps_operator_value(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("CODEX_BIN=/opt/custom/codex\n")
+    subprocess.run(
+        ["bash", "-c", f'ENV_FILE="{env_file}"\nsay() {{ :; }}\n{installer_codex_bin_block()}'],
+        check=True,
+    )
+    assert env_file.read_text() == "CODEX_BIN=/opt/custom/codex\n"
 
 
 def test_gateway_is_explicitly_armed_and_hardened():

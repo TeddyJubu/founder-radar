@@ -19,6 +19,7 @@ EnvironmentFile=/opt/founder-radar/.env
 EnvironmentFile=-/opt/founder-radar/hermes.env
 Environment=TZ=Europe/London
 Environment=CODEX_HOME=/var/lib/founder-radar-codex
+Environment=CODEX_BIN=/usr/local/bin/founder-radar-codex
 ExecStartPre=/opt/founder-radar/venv/bin/python /usr/local/libexec/founder-radar/codex-preflight.py
 Environment=RADAR_ROOT=/opt/founder-radar
 
