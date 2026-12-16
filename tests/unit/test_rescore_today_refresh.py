@@ -5,11 +5,12 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from radar.admin import settings
-from radar.qa.today import TodayQaReport
+from radar.qa.today import TodayCheckResult, TodayQaReport
 from radar.store.db import Db
 from tests.fakes import seed_companies
 
@@ -209,6 +210,43 @@ def test_background_queue_survives_request_close_and_hides_config(
     assert status['status'] == 'complete'
     assert not status['needed']
     assert seen == [(str(path), 65)]
+    db.close()
+
+
+def test_real_today_qa_runs_through_guarded_worker(tmp_path, monkeypatch,
+                                                    admin_qa_worker_allowed):
+    db = Db(tmp_path / 'queue.db')
+    db.migrate()
+    company_id = seed_companies(db, count=1, shortlist=1)[0]
+    monkeypatch.setattr(settings, '_start_qa_worker', lambda path: None)
+    settings.apply_settings(db, {'shortlist_fit': '65'}, gateway=None)
+    db.execute("DELETE FROM today_check")
+    reviewed = []
+
+    class OfflineChecker:
+        name = 'offline-stub'
+
+        def review(self, card):
+            reviewed.append((card.company_id, card.snapshot_hash()))
+            return TodayCheckResult(verdict='pass', checker='offline-stub',
+                                    summary='Offline checker pass')
+
+    stub = OfflineChecker()
+    monkeypatch.setattr('radar.qa.today.build_today_checker',
+                        lambda *, checker=None: checker or stub)
+    monkeypatch.setattr('radar.qa.provenance.verify_source',
+                        lambda db, url: SimpleNamespace(state='reachable'))
+    settings._run_qa_worker(db.path)
+    status = settings._today_qa_status(db)
+    row = db.one("SELECT verdict, checker, snapshot_hash FROM today_check "
+                 "WHERE company_id = ?", (company_id,))
+    assert status['status'] == 'complete'
+    assert status['checked'] == status['passed'] == 1
+    assert len(reviewed) == 1
+    assert reviewed[0][0] == company_id
+    assert row is not None
+    assert (row['verdict'], row['checker'], row['snapshot_hash']) == (
+        'pass', 'offline-stub', reviewed[0][1])
     db.close()
 
 

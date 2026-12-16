@@ -25,6 +25,7 @@ Every applied change is a row in `admin_change`.
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import threading
@@ -330,7 +331,7 @@ class _GuardedDb:
 
     def __getattr__(self, name: str) -> Any:
         value = getattr(self._db, name)
-        if not callable(value):
+        if not inspect.ismethod(value):
             return value
 
         def guarded(*args: Any, **kwargs: Any) -> Any:
