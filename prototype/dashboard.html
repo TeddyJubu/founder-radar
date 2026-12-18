@@ -30,14 +30,15 @@ header {
 h1 { font-size: 30px; line-height: 36px; font-weight: 700;
      margin: 0; letter-spacing: -0.02em; }
 @media (min-width: 720px) { h1 { font-size: var(--large-title); line-height: var(--large-title-lh); } }
-.nav { margin-left: auto; display: flex; gap: var(--s2); }
-.nav a {
+.nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s2); }
+.account-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.nav a, .account-actions a {
   display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3);
   border-radius: 999px; background: var(--bg-3); color: var(--blue);
   font: 600 var(--subhead)/1 var(--font); text-decoration: none;
   box-shadow: var(--lift); transition: background .2s var(--spring);
 }
-.nav a:hover { background: color-mix(in srgb, var(--blue) 10%, var(--bg-3)); }
+.nav a:hover, .account-actions a:hover { background: color-mix(in srgb, var(--blue) 10%, var(--bg-3)); }
 
 section { margin-top: var(--s6); }
 section > h2 { font-size: var(--title3); line-height: var(--title3-lh); margin: 0 0 var(--s2); }
@@ -144,6 +145,15 @@ td.dt, td.sig { font-variant-numeric: tabular-nums; color: var(--label-2); font-
       <a href="/admin" data-testid="nav-admin" title="Control room: daily flow, settings, prompts and change log">Control room</a>
     </nav>
   </header>
+
+  <section aria-labelledby="account-heading" data-testid="section-account">
+    <h2 id="account-heading">Account</h2>
+    <p class="lede">Manage your password and sign-in security in the secure account portal.</p>
+    <div class="account-actions">
+      <a href="/auth/profile/" data-testid="change-password">Change password</a>
+      {{ACCOUNT_MANAGEMENT}}
+    </div>
+  </section>
 
   <section data-testid="section-calendar">
     <p class="lede">Every dated thing the system holds. A day with no marks is a

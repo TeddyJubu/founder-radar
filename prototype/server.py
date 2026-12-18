@@ -2201,6 +2201,12 @@ def make_handler(conn: sqlite3.Connection):
                     render_calendar(conn, year, month, date.today()),
                 )
                 page = page.replace("<!--KEPT_TABLE-->", render_kept_table(conn))
+                roles = (self.headers.get("X-Token-User-Roles") or "").split()
+                page = page.replace(
+                    "{{ACCOUNT_MANAGEMENT}}",
+                    '<a href="/auth/operator/" data-testid="manage-users">'
+                    'User management</a>' if "authp/admin" in roles else "",
+                )
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             elif self.path in ("/help", "/help.html", "/ops"):
                 self._send(200, (HERE / "help.html").read_bytes(),

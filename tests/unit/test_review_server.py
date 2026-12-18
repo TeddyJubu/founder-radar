@@ -30,6 +30,29 @@ from radar.store.db import Db
 from radar.verdict import record_verdict
 from tests.fakes import FakeSheetGateway, seed_companies
 
+@pytest.mark.parametrize("roles,manage_users", [
+    ("authp/user authp/admin", True),
+    ("authp/user authp/member", False),
+    ("authp/user", False),
+    ("admin", False),
+    ("", False),
+])
+def test_dashboard_account_options(web, roles, manage_users):
+    client = http.client.HTTPConnection("127.0.0.1", web.port)
+    try:
+        client.request("GET", "/dashboard?m=2026-08",
+                       headers={"X-Token-User-Roles": roles})
+        response = client.getresponse()
+        page = response.read().decode()
+        assert response.status == 200
+        assert 'href="/auth/profile/"' in page
+        assert "Change password" in page
+        assert ('href="/auth/operator/"' in page) is manage_users
+        assert "{{ACCOUNT_MANAGEMENT}}" not in page
+    finally:
+        client.close()
+
+
 VERDICT = "/api/verdict"
 REVIEW_AGAIN = "/api/review-again"
 UNDO = "/api/undo"
