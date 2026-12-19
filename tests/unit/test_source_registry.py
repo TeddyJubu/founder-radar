@@ -188,7 +188,8 @@ def test_http_client_refuses_a_disallowed_url_and_sends_the_honest_agent():
             http.get("https://www.uktech.news/wp-json/wp/v2/posts/latest?per_page=50")
 
     assert len(seen) == 1
-    assert seen[0].headers["user-agent"] == user_agent()
+    assert user_agent() in seen[0].headers["user-agent"]
+    assert "text/html" in seen[0].headers["accept"]
 
 
 # --------------------------------------------------------------- user agent

@@ -1,48 +1,40 @@
-"""Validating a feed URL before it becomes a source.
-
-`check_feed` is the one fetch-and-parse the Control room runs when an
-operator adds a source. Its job is honest errors: a robots denial that was a
-*policy* says so, one that was robots.txt *not answering* says that instead,
-a site answering 403 is "the site is refusing this crawler" — never "not a
-feed" — and an HTML page that is not a feed says "paste the feed URL", not
-something that hints ignoring robots might help.
-
-"Use browser" is gated on `radar.fetch.browser.capability()`: when
-CloakBrowser is not installed or has no license key, the request is refused
-with the real reason instead of recommending a fetch that can only fail.
-"""
+"""Validate feeds and public HTML sources before adding them."""
 
 from __future__ import annotations
 
 import re
-from typing import Any
+from urllib.parse import urldefrag, urljoin, urlsplit, urlunsplit
+
+import httpx
+from selectolax.parser import HTMLParser
 
 from radar.fetch.http import HttpClient, RobotsDenied
+from radar.fetch.layout import LayoutChanged
+from radar.sources._common import rss_feed
+from radar.sources._web_listing import page_items
 
-_FEED_LINK = re.compile(
-    r"<link\b[^>]*rel=[\"']alternate[\"'][^>]*>",
-    re.I,
-)
-_HREF = re.compile(r"href=[\"']([^\"']+)[\"']", re.I)
-_TYPE = re.compile(r"type=[\"']([^\"']+)[\"']", re.I)
-_LOOKS_HTML = re.compile(r"<!doctype\s+html|<html[\s>]|<head[\s>]", re.I)
+_LOOKS_HTML = re.compile(r"<!doctype\s+html|<(?:html|head|body|main|article)[\s>]", re.I)
+_PROBES = ("feed/", "rss.xml", "atom.xml", "feed")
 
 
-def _feed_link(html: str, page: str) -> str:
-    """The RSS/Atom href on an ordinary web page, if the page declares one."""
-    from urllib.parse import urljoin
-
-    for tag in _FEED_LINK.findall(html or ""):
-        kind = (_TYPE.search(tag).group(1) if _TYPE.search(tag) else "").lower()
-        href = _HREF.search(tag)
-        if not href:
+def _feed_candidates(html, page):
+    doc = HTMLParser(html)
+    for tag in doc.css("link[rel][href]"):
+        attrs = tag.attributes
+        if "alternate" not in attrs["rel"].lower().split():
             continue
-        if kind and "rss" not in kind and "atom" not in kind and "xml" not in kind:
-            continue
-        found = urljoin(page, href.group(1).strip())
-        if found.startswith("https://") and found != page:
-            return found
-    return ""
+        kind = attrs.get("type", "").lower().split(";")[0].strip()
+        href = attrs["href"].strip()
+        if kind in ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml") or (
+                not kind and not attrs.get("hreflang") and href.rstrip("/").endswith(("feed", ".xml", ".rss", ".atom"))):
+            try:
+                yield urldefrag(urljoin(page, href)).url
+            except ValueError:
+                continue
+    parts = urlsplit(page)
+    base = urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") + "/", "", ""))
+    for suffix in _PROBES:
+        yield urljoin(base, suffix)
 
 
 def _source_invalid(message: str) -> Exception:
@@ -71,10 +63,8 @@ def _robots_message(exc: RobotsDenied) -> str:
             "read. Pick a different feed page."
         )
     if exc.reason == "robots_unavailable":
-        return (
-            "the site's robots.txt could not be read — it did not answer — "
-            "so the fetch was refused rather than guessed. Try again later."
-        )
+        detail = exc.detail or "it did not answer"
+        return f"the site's robots.txt could not be read ({detail}). Try again later."
     return (
         "the site's robots.txt disallows this page for the radar crawler. "
         "Ask the publisher for an allowed feed URL."
@@ -104,100 +94,83 @@ def _blocked_message(status: int) -> str:
     )
 
 
-def _parse_feed(text: str, key: str, page: str) -> Any:
-    """Parse `text` as RSS/Atom, or raise the specific reason it is not one.
+def _read(url, http, use_browser, ignore_robots):
+    if use_browser:
+        from radar.fetch import browser as browser_fetch
 
-    An HTML page is named as such — the operator pasted a page URL, and the
-    fix is the feed URL, not an override. Any other parse failure is a plain
-    "not a feed".
-    """
-    from radar.fetch.layout import LayoutChanged
-    from radar.sources._common import rss_feed
-
-    try:
-        return rss_feed(text, key)
-    except Exception as exc:  # noqa: BLE001 - the Control room must say why
-        if _LOOKS_HTML.search(text or ""):
+        try:
+            return browser_fetch.render(url, timeout_ms=20_000), url
+        except Exception as exc:  # Browser exceptions can contain credentials.
             raise _source_invalid(
-                "that page is an HTML web page, not an RSS or Atom feed. "
-                "Paste the feed address itself — it often ends in /feed/ or "
-                "/rss.xml."
+                f"the browser could not open that URL ({type(exc).__name__})"
             ) from exc
-        if isinstance(exc, LayoutChanged) and "no entries" in str(exc):
-            # A real feed with zero items is valid but useless as a source.
-            raise _source_invalid("the feed parsed but has no entries") from exc
-        raise _source_invalid(
-            f"that URL is not a readable RSS or Atom feed "
-            f"({type(exc).__name__}). Paste the feed address itself — it "
-            "often ends in /feed/ or /rss.xml."
-        ) from exc
+    try:
+        from radar.fetch.http import get_public_source
+
+        response = get_public_source(http, url, ignore_robots=ignore_robots)
+    except RobotsDenied as exc:
+        raise _source_invalid(_robots_message(exc)) from exc
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        raise _source_invalid(f"could not open that URL ({type(exc).__name__}: {exc})") from exc
+    if response.status in (401, 403, 429, 451):
+        raise _source_invalid(_blocked_message(response.status))
+    if not response.ok:
+        raise _source_invalid(f"the page answered HTTP {response.status}")
+    return response.text, getattr(response, "url", url)
+
+
+def _resolve(key, url, http, use_browser, ignore_robots):
+    payload, page = _read(url, http, use_browser, ignore_robots)
+    try:
+        rss_feed(payload, key)
+        return page
+    except LayoutChanged as exc:
+        if not _LOOKS_HTML.search(payload):
+            raise _source_invalid(f"that URL is not a readable RSS or Atom feed: {exc}") from exc
+
+    from radar.admin.settings import SourceInvalid
+    from radar.sources._common import meta_noindex
+
+    if meta_noindex(HTMLParser(payload)):
+        raise _source_invalid(_robots_message(RobotsDenied(page, reason="noindex")))
+
+    tried = []
+    items = page_items(payload, key, page)
+    candidates = list(_feed_candidates(payload, page))
+    if not items:
+        candidates.extend(urljoin(page, "/" + suffix) for suffix in _PROBES)
+    eligible = dict.fromkeys(c for c in candidates if c.startswith("https://")
+                             and c not in (url, page))
+    for candidate in list(eligible)[:10]:
+        try:
+            candidate_payload, resolved = _read(candidate, http, use_browser, ignore_robots)
+            rss_feed(candidate_payload, key)
+            return resolved
+        except (SourceInvalid, LayoutChanged) as exc:
+            tried.append(f"{candidate} ({exc})")
+
+    if items:
+        return page
+    raise _source_invalid(
+        "That URL leads to an HTML web page, not an RSS or Atom feed. "
+        "No readable articles or directory entries were found. Feed URLs tried: "
+        + ", ".join(tried)
+    )
 
 
 def check_feed(key: str, url: str, *, ignore_robots: bool = False,
-               use_browser: bool = False, _depth: int = 0) -> str:
-    """Fetch `url` once and return the feed URL that actually parsed.
-
-    A company or programme page that declares an `<link rel=alternate>` feed
-    is followed once — the feed, not the page, is what gets saved. Anything
-    else is a plain `SourceInvalid` naming the real problem: robots policy,
-    robots.txt unreachable, an HTTP refusal, an HTML page, or a browser that
-    is not configured.
-    """
-    from radar.fetch import browser as browser_fetch
-
+               use_browser: bool = False) -> str:
+    """Return the usable feed URL, or the page URL for an HTML source."""
     if use_browser:
+        from radar.fetch import browser as browser_fetch
+
         cap = browser_fetch.capability()
         if not cap["available"]:
             raise _source_invalid(
                 f"Use browser cannot run on this install: {cap['reason']}. "
                 "Leave it unticked and fetch over HTTP instead."
             )
-        try:
-            text = browser_fetch.render(url, timeout_ms=20_000)
-        except Exception as exc:  # noqa: BLE001
-            raise _source_invalid(
-                f"the browser could not open that URL ({type(exc).__name__})"
-            ) from exc
-        try:
-            entries, _ = _parse_feed(text, key, url)
-        except Exception as exc:
-            alt = _feed_link(text, url) if _depth < 1 and _LOOKS_HTML.search(text or "") else ""
-            if alt:
-                return check_feed(key, alt, ignore_robots=ignore_robots,
-                                  use_browser=use_browser, _depth=_depth + 1)
-            raise exc
-        if not entries:
-            raise _source_invalid("the feed has no entries")
-        return url
+        return _resolve(key, url, None, True, ignore_robots)
 
-    try:
-        with HttpClient(timeout=10, max_retries=0,
-                        obey_robots=not ignore_robots) as http:
-            # Only pass check_robots when overriding — keep the default path
-            # identical so simple test doubles of get(url) still work.
-            if ignore_robots:
-                resp = http.get(url, check_robots=False)
-            else:
-                resp = http.get(url)
-    except RobotsDenied as exc:
-        raise _source_invalid(_robots_message(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - the Control room must say why
-        raise _source_invalid(f"could not open that URL ({type(exc).__name__})") from exc
-    if resp.status in (401, 403, 429, 451):
-        raise _source_invalid(_blocked_message(resp.status))
-    if not resp.ok:
-        raise _source_invalid(f"the page answered HTTP {resp.status}")
-    try:
-        entries, _ = _parse_feed(resp.text, key, url)
-    except Exception as exc:
-        alt = _feed_link(resp.text, url) if _depth < 1 and _LOOKS_HTML.search(resp.text or "") else ""
-        if alt:
-            return check_feed(key, alt, ignore_robots=ignore_robots,
-                              _depth=_depth + 1)
-        raise exc
-    if not entries:
-        raise _source_invalid("the feed has no entries")
-    return url
-
-
-__all__ = ["check_feed"]
+    with HttpClient(timeout=8, max_retries=1, obey_robots=not ignore_robots) as http:
+        return _resolve(key, url, http, False, ignore_robots)

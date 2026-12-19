@@ -680,15 +680,7 @@ def add_feed_source(db: Any, name: str, url: str, *, funds: Any = None,
                     note: str | None = None, ignore_robots: bool = False,
                     use_browser: bool = False,
                     gateway: Any = AUTO, check: Any = None) -> Applied:
-    """Add an RSS/Atom feed as a source (`feed_<name>`), on, feeding `funds`.
-
-    The feed is fetched and parsed once first (`check`), so a URL that is not
-    a feed is refused here rather than failing every morning.
-    `ignore_robots` is an explicit operator override for robots.txt only —
-    it does not bypass HTTP 403 or turn an HTML page into a feed.
-    `use_browser` renders the feed in CloakBrowser instead of plain HTTP —
-    for sites whose bot checks refuse every non-browser client.
-    """
+    """Validate and add a public page or feed as an enabled source."""
     from radar.sources.feed import PREFIX
 
     slug = _source_slug(name or "")
@@ -761,20 +753,11 @@ def _feed_link(html: str, page: str) -> str:
 
 
 def _check_feed(key: str, url: str, *, ignore_robots: bool = False,
-                use_browser: bool = False, _depth: int = 0) -> str:
-    """Fetch `url` and return the feed URL that actually parsed.
-
-    A company or programme page is not a feed. When it points at one, that
-    feed is what gets saved. Anything else is a plain error, not a 502.
-    `ignore_robots` skips robots.txt for this check only; HTTP 403 still fails.
-    `use_browser` renders the page in CloakBrowser instead — the operator's
-    opt-in for sites that refuse every non-browser client; robots.txt is not
-    consulted for a rendered page.
-    """
+                use_browser: bool = False) -> str:
+    """Return the feed or HTML URL that passed validation."""
     from radar.admin.source_check import check_feed
 
-    return check_feed(key, url, ignore_robots=ignore_robots,
-                      use_browser=use_browser, _depth=_depth)
+    return check_feed(key, url, ignore_robots=ignore_robots, use_browser=use_browser)
 
 
 def remove_source(db: Any, key: str, *, note: str | None = None,

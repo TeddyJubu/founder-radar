@@ -28,6 +28,7 @@ class RobotsEntry:
     allow_all: bool             # used when robots.txt is 404 / empty
     fetched_at: float
     reachable: bool = True
+    failure: str | None = None
 
 
 def _reuse(previous: RobotsEntry, now: float) -> RobotsEntry:
@@ -70,6 +71,9 @@ class RobotsCache:
     def denial_reason(self, url: str) -> str:
         return "robots_unavailable" if not self._entry(url).reachable else "robots_policy"
 
+    def failure(self, url: str) -> str | None:
+        return self._entry(url).failure
+
     def crawl_delay(self, url: str, agent: str) -> float:
         entry = self._entry(url)
         if entry.parser is None:
@@ -107,15 +111,16 @@ class RobotsCache:
         else:
             try:
                 r = self._client.get(robots_url(url), timeout=10.0)
-            except httpx.HTTPError:
+            except httpx.HTTPError as exc:
                 # A blip must not wipe a policy we already read. Fail closed
                 # only when this host has never told us anything.
                 entry = _reuse(previous, self._clock()) if previous and previous.reachable else RobotsEntry(
-                    None, False, self._clock(), reachable=False)
+                    None, False, self._clock(), reachable=False,
+                    failure=f"{type(exc).__name__}: {exc}")
             else:
-                if r.status_code >= 500:
+                if r.status_code >= 500 or r.status_code == 429:
                     entry = _reuse(previous, self._clock()) if previous and previous.reachable else RobotsEntry(
-                        None, False, self._clock(), reachable=False)
+                        None, False, self._clock(), reachable=False, failure=f"HTTP {r.status_code}")
                 elif r.status_code >= 400:
                     # No robots.txt published means no restriction.
                     entry = RobotsEntry(None, allow_all=True, fetched_at=self._clock())

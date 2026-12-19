@@ -1,10 +1,4 @@
-"""Any RSS or Atom feed, added from the Control room — no code per source.
-
-A feed source is a `Sources` row whose key starts with `feed_` and which
-carries a feed URL. Items are news: the article page is fetched (within the
-shared per-source budget and robots rules) unless the feed already carries the
-full text, and stage ③ extracts the company from the prose like any news site.
-"""
+"""Ingest public feeds and HTML pages added in the Control Room."""
 
 from __future__ import annotations
 
@@ -49,17 +43,34 @@ class FeedAdapter:
                     f"{self.key}: browser fetch failed for {self.endpoint}: {exc}"
                 ) from exc
             return list(after(unique_by_id(self.parse(html)), ctx.since))
-        if self.ignore_robots:
-            resp = ctx.http.get(self.endpoint, check_robots=False)
+        from functools import partial
+
+        from radar.fetch.http import HttpClient, get_public_source
+
+        request = partial(get_public_source, ctx.http, ignore_robots=self.ignore_robots)
+        if isinstance(ctx.http, HttpClient) and ctx.db is not None:
+            resp = ctx.http.get_conditional(self.endpoint, ctx.db, request=request,
+                                            replay=True)
         else:
-            resp = ctx.http.get(self.endpoint)
+            resp = request(self.endpoint)
         if resp.status == 304:
             return []
-        require_ok(resp, self.key, self.endpoint)
-        return list(after(unique_by_id(self.parse(resp.text)), ctx.since))
+        url = getattr(resp, "url", self.endpoint)
+        require_ok(resp, self.key, url)
+        return list(after(unique_by_id(self.parse(resp.text, url=url)), ctx.since))
 
-    def parse(self, payload: str | bytes) -> list[RawItem]:
-        entries, self.last_fingerprint = rss_feed(payload, self.key)
+    def parse(self, payload: str | bytes, *, url: str | None = None) -> list[RawItem]:
+        from radar.fetch.layout import LayoutChanged
+        from radar.sources._web_listing import page_items
+
+        self.last_fingerprint = None
+        try:
+            entries, self.last_fingerprint = rss_feed(payload, self.key)
+        except LayoutChanged:
+            items = page_items(payload, self.key, url or self.endpoint)
+            if items:
+                return items
+            raise
         return [self._item(entry) for entry in entries]
 
     def _item(self, entry: dict) -> RawItem:

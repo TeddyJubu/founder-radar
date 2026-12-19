@@ -380,6 +380,9 @@ def fetch_all(
                         duration_ms=elapsed, error=error, failure_kind=failure_kind,
                         coverage=list(getattr(adapter, "last_coverage", []) or []))
 
+        if error:
+            log.warning("Source %s: %s", key, error)
+
         if db is not None:
             # `degraded` is its own health status, preserved through to the
             # Sources tab and the heartbeat's consecutive-blocked check;

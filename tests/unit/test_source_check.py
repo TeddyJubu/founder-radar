@@ -288,7 +288,7 @@ def test_settings_check_feed_delegates(monkeypatch):
     monkeypatch.setattr(source_check, "check_feed", lambda *a, **kw: seen.append((a, kw)) or "resolved")
     assert settings._check_feed("feed_x", "https://x.test/feed", use_browser=True) == "resolved"
     assert seen == [(("feed_x", "https://x.test/feed"),
-                     {"ignore_robots": False, "use_browser": True, "_depth": 0})]
+                     {"ignore_robots": False, "use_browser": True})]
 
 
 def test_ui_qa_messages_use_async_status():
@@ -312,3 +312,82 @@ def test_ui_qa_messages_use_async_status():
     assert "today-qa-status" in html
     assert "var qaText = todayQaMessage(d)" in html
     assert "QA_AGAIN" not in html
+
+
+def test_broken_declared_feed_falls_through_to_page_rss_probe(http):
+    page = "https://x.test/news"
+    routes = {
+        page: _Resp(200, HTML_WITH_FEED),
+        page + "/rss.xml": _Resp(200, RSS),
+    }
+    client = http(lambda url: routes.get(url, _Resp(404)))
+    assert source_check.check_feed("feed_x", page) == page + "/rss.xml"
+    assert client.requested[:3] == [page, "https://x.test/feed.xml", page + "/feed/"]
+
+
+def test_html_listing_can_be_saved_and_parsed(http):
+    from datetime import date
+
+    from radar.sources.feed import FeedAdapter
+
+    page = "https://x.test/news"
+    html = """<main><nav><h2><a href="/about">About the site</a></h2></nav>
+        <article><h2><a href="story.html">A new venture begins</a></h2>
+        <time datetime="2026-12-01">1 December</time></article></main>"""
+    http(lambda url: _Resp(200, html) if url == page else _Resp(404))
+    assert source_check.check_feed("feed_x", page) == page
+    item, = FeedAdapter("feed_x", page).parse(html)
+    assert (item.source_url, item.title, item.published_at) == (
+        "https://x.test/story.html", "A new venture begins", date(2026, 12, 1)
+    )
+
+
+def test_fca_directory_uses_visible_firm_rows(http):
+    from radar.sources.feed import FeedAdapter
+
+    page = "https://www.fca.org.uk/firms/innovation/regulatory-sandbox/accepted-firms"
+    html = """<main><h1>Regulatory Sandbox accepted firms</h1>
+        <table><tbody><tr><th>Example Firm</th><td>Tests a new payment service.</td>
+        <td>2026</td></tr></tbody></table></main>"""
+    http(lambda url: _Resp(200, html) if url == page else _Resp(404))
+    assert source_check.check_feed("feed_fca", page) == page
+    item, = FeedAdapter("feed_fca", page).parse(html)
+    assert item.title == "Example Firm"
+    assert item.source_url == page
+    assert item.published_at is None
+    assert "Tests a new payment service." in item.body_text
+
+
+def test_source_retries_and_replays_conditional_listing(db):
+    import httpx
+
+    from radar.fetch.http import HttpClient
+    from radar.sources.base import FetchContext
+    from radar.sources.feed import FeedAdapter
+
+    requested = []
+    delays = []
+    url = "https://x.test/news"
+
+    class Limiter:
+        def acquire(self, host, *, sleep):
+            pass
+
+    def response(req):
+        requested.append(req)
+        if len(requested) == 1:
+            return httpx.Response(403)
+        if len(requested) == 2:
+            return httpx.Response(429, headers={"Retry-After": "4"})
+        if len(requested) == 3:
+            return httpx.Response(200, text=RSS, headers={"ETag": '"feed-1"'})
+        return httpx.Response(304)
+
+    with HttpClient(transport=httpx.MockTransport(response), obey_robots=False,
+                    limiter=Limiter(), sleep=delays.append) as client:
+        adapter = FeedAdapter("feed_x", url)
+        ctx = FetchContext(client, None, db=db)
+        first = list(adapter.fetch(ctx))
+        assert first and list(adapter.fetch(ctx)) == first
+    assert delays[-1] == 4
+    assert requested[-1].headers["if-none-match"] == '"feed-1"'

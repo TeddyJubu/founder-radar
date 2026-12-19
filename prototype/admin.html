@@ -554,7 +554,7 @@ td .empty { padding: var(--s4) 0; }
     </div>
 
     <h2 class="section-title">Sources</h2>
-    <p class="lede-sm">Turn a source on or off, choose which funds it feeds (blank means every fund), or add a news or programme feed. You will be asked to confirm each change.</p>
+    <p class="lede-sm">Turn a source on or off, choose which funds it feeds (blank means every fund), or add a public page or feed. You will be asked to confirm each change.</p>
     <div class="table-wrap">
       <table class="sources-table">
         <thead><tr><th scope="col">Source</th><th scope="col">Track</th><th scope="col">Feeds</th><th scope="col" title="Of the companies Aryan decided, how many he kept">Kept</th><th scope="col">Note</th><th scope="col">On</th><th scope="col" title="Skip robots.txt for this source only">Ignore robots</th><th scope="col" title="Render this feed in a real browser — for sites that block crawlers">Use browser</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
@@ -564,19 +564,19 @@ td .empty { padding: var(--s4) 0; }
     <p class="msg" id="sources-msg" role="status" hidden></p>
 
     <form class="add-source" id="add-source" data-testid="add-source">
-      <h3 class="section-sub">Add a feed</h3>
-      <p class="lede-sm">Any RSS or Atom feed: an accelerator's news, a university spinout blog, a startup news site. It is checked before it is added.</p>
+      <h3 class="section-sub">Add a source</h3>
+      <p class="lede-sm">Paste a public website page or RSS/Atom feed. The radar checks for a feed or readable content before adding it.</p>
       <div class="add-source-grid">
         <div><label class="field-label" for="src-name">Name</label>
           <input id="src-name" class="field" type="text" maxlength="40" placeholder="e.g. Sifted" required autocomplete="off"></div>
-        <div><label class="field-label" for="src-url">Feed URL</label>
-          <input id="src-url" class="field" type="url" placeholder="https://…/feed/" required autocomplete="off"></div>
+        <div><label class="field-label" for="src-url">Source URL</label>
+          <input id="src-url" class="field" type="url" placeholder="https://example.org/news" required autocomplete="off"></div>
       </div>
       <fieldset class="fund-picks"><legend class="field-label">Feeds these funds (none ticked = all)</legend>
         <span id="src-funds"></span></fieldset>
       <label class="fund-pick" for="src-ignore-robots">
         <input id="src-ignore-robots" type="checkbox" data-testid="source-ignore-robots">
-        Ignore robots.txt for this feed (only if you have permission)
+        Ignore robots.txt for this source (only if you have permission)
       </label>
       <label class="fund-pick" for="src-use-browser">
         <input id="src-use-browser" type="checkbox" data-testid="source-use-browser">
@@ -1366,7 +1366,7 @@ function todayQaMessage(d) {
   var ROBOTS_OVERRIDE_CONFIRM =
     'This site asks crawlers not to read this page. Override only if you have permission.';
   var BROWSER_CONFIRM =
-    'This fetches the feed in a real browser, which bypasses the site\'s bot checks. ' +
+    'This loads the source using a browser. ' +
     'Use it only for a site you have permission to read.';
 
   function browserAvailable() {

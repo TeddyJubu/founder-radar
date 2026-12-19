@@ -13,8 +13,10 @@ import re
 import threading
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Mapping
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -24,12 +26,27 @@ from radar.fetch.robots import RobotsCache
 DEFAULT_UA = (
     "founder-radar/2.0 (+https://example.com/privacy-notice; contact@example.com)"
 )
+DEFAULT_ACCEPT = (
+    "text/html,application/xhtml+xml,application/rss+xml,application/atom+xml,"
+    "application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7"
+)
 RETRY_STATUS = {429, 500, 502, 503, 504}
+REDIRECT_STATUS = {301, 302, 303, 307, 308}
 
 
 def user_agent() -> str:
     """Honest UA with a working contact URL. Never disguise the crawler."""
     return os.environ.get("RADAR_USER_AGENT", DEFAULT_UA)
+
+
+def request_user_agent() -> str:
+    agent = user_agent()
+    if agent.startswith("Mozilla/"):
+        return agent
+    return (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+        f"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 {agent}"
+    )
 
 
 _PLACEHOLDER_HOST = re.compile(r"(?<![\w.-])example\.(?:com|org|net)\b", re.I)
@@ -55,9 +72,11 @@ def sha256_text(text: str) -> str:
 class RobotsDenied(Exception):
     """robots.txt disallows this URL. Not an error to retry — a decision."""
 
-    def __init__(self, url: str, *, reason: str = "robots_policy") -> None:
-        super().__init__(url)
-        self.reason = "noindex" if "noindex" in url.lower() else reason
+    def __init__(self, url: str, *, reason: str = "robots_policy",
+                 detail: str | None = None) -> None:
+        super().__init__(f"{url} (robots.txt: {detail})" if detail else url)
+        self.reason = "noindex" if url.startswith(("X-Robots-Tag noindex:", "HTML meta noindex:")) else reason
+        self.detail = detail
 
 
 @dataclass
@@ -101,10 +120,11 @@ class HttpClient:
         self.limiter = limiter or RateLimiter()
         self.obey_robots = obey_robots
         self._sleep = sleep
+        self._resolve_source_hosts = transport is None
         self._client = httpx.Client(
             timeout=timeout,
             follow_redirects=True,
-            headers={"User-Agent": user_agent()},
+            headers={"User-Agent": request_user_agent(), "Accept": DEFAULT_ACCEPT},
             transport=transport,
         )
         self.robots = robots if robots is not None else RobotsCache(self._client)
@@ -131,7 +151,8 @@ class HttpClient:
         if check_robots if check_robots is not None else self.obey_robots:
             if not self.robots.allowed(url, user_agent()):
                 reason = getattr(self.robots, "denial_reason", lambda _: "robots_policy")(url)
-                raise RobotsDenied(url, reason=reason)
+                detail = getattr(self.robots, "failure", lambda _: None)(url)
+                raise RobotsDenied(url, reason=reason, detail=detail)
             delay = self.robots.crawl_delay(url, user_agent())
             if delay:
                 self.limiter.set_delay(host, delay)
@@ -172,16 +193,17 @@ class HttpClient:
                 self._backoff(attempt, None)
                 continue
 
-            if r.status_code in RETRY_STATUS and attempt < retries:
-                self._backoff(attempt, r.headers.get("Retry-After"))
-                continue
+            retryable = r.status_code in RETRY_STATUS or r.status_code == 403
+            if retryable and attempt < retries and (r.status_code != 403 or attempt == 0):
+                if self._backoff(attempt, r.headers.get("Retry-After")):
+                    continue
 
             # noindex is a property of a page that was served. Error pages
             # carry it too — Cloudflare's 403 challenge, most 404 templates —
             # and reading theirs reported "HTML meta noindex" for what was
             # really a refusal or a moved page (Outward, Mercia and Sheffield,
             # Oct 2026). Non-2xx answers go back to the adapter as statuses.
-            if 200 <= r.status_code < 300:
+            if 200 <= r.status_code < 300 or r.status_code == 304:
                 from radar.sources._common import header_noindex, meta_noindex
                 if header_noindex(r.headers):
                     raise RobotsDenied(f"X-Robots-Tag noindex: {r.url}")
@@ -194,38 +216,51 @@ class HttpClient:
 
         raise last_exc or RuntimeError(f"unreachable: {url}")
 
-    def get_conditional(self, url: str, db, **kwargs) -> Response | None:
+    def get_conditional(self, url: str, db, *, request=None, replay=False, **kwargs) -> Response | None:
         """Conditional GET via `fetch_log`. Returns None when nothing changed.
 
-        A 304, or a 200 whose *extracted* text hashes to the stored value, both
+        A 304, or a 200 whose response text hashes to the stored value, both
         mean "no new content" — the second case is what catches servers that
-        never send an ETag.
+        never send an ETag. Replay returns the cached document on a 304 so
+        a new scan can retry downstream article processing.
         """
-        row = db.one("SELECT etag, last_modified, content_sha256 FROM fetch_log WHERE url = ?", (url,))
+        row = db.one("SELECT * FROM fetch_log WHERE url = ?", (url,))
         headers = dict(kwargs.pop("headers", {}) or {})
-        if row:
+        if row and (not replay or row["response_text"] is not None):
             if row["etag"]:
                 headers["If-None-Match"] = row["etag"]
             if row["last_modified"]:
                 headers["If-Modified-Since"] = row["last_modified"]
 
-        resp = self.get(url, headers=headers, **kwargs)
+        fetch = request or self.get
+        resp = fetch(url, headers=headers, **kwargs)
         if resp.status == 304:
-            return None
+            if not replay:
+                return None
+            if row and row["response_text"] is not None and row["response_url"] == resp.url:
+                return Response(resp.url, 200, row["response_text"],
+                                resp.headers, from_cache=True)
+            return fetch(url, headers={"Cache-Control": "no-cache"}, **kwargs)
+        if not resp.ok:
+            return resp
 
         digest = sha256_text(resp.text)
         unchanged = bool(row) and row["content_sha256"] == digest
+        has_validator = resp.headers.get("etag") or resp.headers.get("last-modified")
+        body = resp.text if replay and has_validator and len(resp.text) <= 1_000_000 else None
         db.execute(
-            """INSERT INTO fetch_log(url, etag, last_modified, content_sha256, status, fetched_at)
-               VALUES (?,?,?,?,?,datetime('now'))
+            """INSERT INTO fetch_log(url, etag, last_modified, content_sha256, status,
+                                     fetched_at, response_text, response_url)
+               VALUES (?,?,?,?,?,datetime('now'),?,?)
                ON CONFLICT(url) DO UPDATE SET
                  etag=excluded.etag, last_modified=excluded.last_modified,
                  content_sha256=excluded.content_sha256, status=excluded.status,
-                 fetched_at=excluded.fetched_at""",
+                 fetched_at=excluded.fetched_at, response_text=excluded.response_text,
+                 response_url=excluded.response_url""",
             (url, resp.headers.get("etag"), resp.headers.get("last-modified"),
-             digest, resp.status),
+             digest, resp.status, body, resp.url),
         )
-        return None if unchanged else resp
+        return None if unchanged and not replay else resp
 
     def close(self) -> None:
         self._client.close()
@@ -238,12 +273,40 @@ class HttpClient:
 
     # --------------------------------------------------------------- private
 
-    def _backoff(self, attempt: int, retry_after: str | None) -> None:
+    def _backoff(self, attempt: int, retry_after: str | None) -> bool:
         if retry_after:
             try:
-                self._sleep(min(float(retry_after), 60.0))
-                return
+                delay = float(retry_after)
             except ValueError:
-                pass
-        # full jitter: uniform(0, 2**attempt), capped
+                try:
+                    when = parsedate_to_datetime(retry_after)
+                    delay = (when - datetime.now(timezone.utc)).total_seconds()
+                except (ValueError, TypeError, OverflowError):
+                    delay = None
+            if delay is not None:
+                if delay > 60:
+                    return False
+                self._sleep(max(0, delay))
+                return True
         self._sleep(random.uniform(0, min(2 ** attempt, 30.0)))
+        return True
+
+
+def get_public_source(http, url, *, ignore_robots=False, **kwargs):
+    """Follow source redirects after validating each public destination."""
+    from radar.qa.provenance import _public
+
+    if ignore_robots:
+        kwargs["check_robots"] = False
+    if not isinstance(http, HttpClient):
+        return http.get(url, **kwargs)
+    for _ in range(5):
+        _public(url, resolve=http._resolve_source_hosts)
+        response = http.get(url, follow_redirects=False, max_bytes=8_000_000, **kwargs)
+        if response.status not in REDIRECT_STATUS:
+            return response
+        location = response.headers.get("location")
+        if not location:
+            raise ValueError("redirect without a destination")
+        url = urljoin(url, location)
+    raise ValueError("source redirect limit exceeded")

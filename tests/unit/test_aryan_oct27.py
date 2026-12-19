@@ -107,7 +107,11 @@ def test_a_web_page_is_a_clear_error_and_an_rss_link_is_followed(monkeypatch):
                 return Resp(html)
             if url == page:
                 return Resp(linked)
-            return Resp(rss)
+            if url == "https://www.fca.org.uk/news/rss.xml":
+                return Resp(rss)
+            missing = Resp("")
+            missing.status, missing.ok = 404, False
+            return missing
 
     Client.follow = False
     monkeypatch.setattr("radar.admin.source_check.HttpClient", Client)

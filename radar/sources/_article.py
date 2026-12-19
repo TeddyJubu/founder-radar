@@ -42,6 +42,8 @@ def _selectors(source_key, url=None):
     if source_key in SELECTORS:
         return SELECTORS[source_key]
     host = (urlsplit(url).hostname or '').lower() if url else ''
+    if source_key.startswith("feed_"):
+        return HOST_SELECTORS.get(host, DEFAULT_SELECTORS + ('main article', 'article'))
     return HOST_SELECTORS.get(host, DEFAULT_SELECTORS)
 
 
@@ -94,7 +96,7 @@ def _source_ignores_robots(ctx, source_key: str) -> bool:
 
 def _is_noindex(exc):
     from radar.fetch.http import RobotsDenied
-    return isinstance(exc, RobotsDenied) or 'noindex' in str(exc)
+    return exc.reason == 'noindex' if isinstance(exc, RobotsDenied) else 'noindex' in str(exc)
 
 
 def hydrate_articles(items, ctx, *, kind, limit=MAX_ARTICLES):
@@ -132,7 +134,8 @@ def hydrate_articles(items, ctx, *, kind, limit=MAX_ARTICLES):
                 _public(current, resolve=hasattr(ctx.http, '_client'))
                 if item.source_key == 'uktn' and (urlsplit(current).query or urlsplit(current).fragment):
                     raise ValueError('UKTN query/fragment prohibited')
-                get_kw = dict(timeout=ARTICLE_TIMEOUT, max_retries=0,
+                retries = 1 if item.source_key.startswith("feed_") else 0
+                get_kw = dict(timeout=ARTICLE_TIMEOUT, max_retries=retries,
                               follow_redirects=False)
                 if _source_ignores_robots(ctx, item.source_key):
                     get_kw['check_robots'] = False
@@ -163,7 +166,8 @@ def hydrate_articles(items, ctx, *, kind, limit=MAX_ARTICLES):
             out.append(replace(item, body_text=text, structured=structured))
             hydrated += 1
         except Exception as exc:  # isolate one article; preserve the healthy feed
-            note = f'{item.external_id}: {type(exc).__name__}: {exc}; excerpt withheld'
+            reason = f' ({exc.reason})' if hasattr(exc, 'reason') else ''
+            note = f'{item.source_url}: {type(exc).__name__}{reason}: {exc}; excerpt withheld'
             if _is_noindex(exc):
                 failures.append(SKIPPED + note)
             elif str(exc) == NO_BODY:
