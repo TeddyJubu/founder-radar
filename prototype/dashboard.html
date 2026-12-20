@@ -252,6 +252,11 @@ dt,dd { line-height:50px }
 input,select,button { font-size:13px }
 #results { font-size:13px }
 table { box-shadow:none; border:1px solid var(--separator); overflow:hidden }
+@media (min-width:901px) {
+  #history th:first-child { width:21% }
+  #history th:nth-child(6) { width:23% }
+  #history th:last-child { min-width:108px }
+}
 th { background:var(--fill); font-size:10px; letter-spacing:.08em; color:var(--label-2); padding:13px 12px }
 td { font-size:14px; line-height:1.55; padding:17px 12px }
 .pill { text-transform:capitalize; font-size:11px }

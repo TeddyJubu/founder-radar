@@ -783,6 +783,53 @@ button.yes:hover { background: color-mix(in srgb, var(--green) 90%, var(--label)
   .ident-head { grid-template-columns: 32px minmax(0, 1fr); gap: var(--s2); }
   .mark { width: 32px; height: 32px; }
 }
+
+/* Keep queue controls separate from site navigation. */
+.app { max-width: 1040px; grid-template-rows: none; display:flex; flex-direction:column }
+main { flex:1; min-width:0 }
+header { padding:16px 0 12px }
+header nav { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+header nav .help { min-height:36px; border-radius:9px; background:transparent; color:var(--label-2) }
+.review-tools { display:flex; align-items:center; gap:6px; width:100%; border-top:1px solid var(--separator); padding-top:12px }
+.review-tools button { flex:none; padding:0 12px; min-height:42px; font-size:14px; border-radius:10px }
+.review-tools button:disabled { opacity:.45; cursor:default }
+.review-tools .progress-count { margin:0 auto 0 0; flex:0 1 auto; white-space:normal; text-align:left; color:var(--blue); background:color-mix(in srgb,var(--blue) 8%,var(--bg-3)) }
+.progress-count::after { content:" ▾" }
+.card { box-shadow:0 6px 24px #10264809; animation-duration:.2s }
+.card h2 { overflow-wrap:anywhere }
+.route { align-items:flex-start }
+.route > div { display:flex; flex-direction:column; gap:3px }
+.route [data-testid="recommendation-note"] { order:1; margin:4px 0 0 }
+.diagnostics { margin:24px 0 0; background:transparent }
+footer { box-shadow:0 -6px 18px #10264808 }
+@media(min-width:701px) {
+  .hero { grid-template-columns:minmax(0, 1.35fr) minmax(310px,1fr) }
+  .card h2 { font-size:30px; line-height:1.14; letter-spacing:-.7px }
+  .blurb { font-size:17px; line-height:1.5 }
+  .fund-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media(max-width:700px) {
+  header h1 { flex-basis:auto }
+  header nav { width:100%; justify-content:space-between; gap:0 }
+  header nav .help, header nav .help[href="/issues"] { padding:0 4px; font-size:13px }
+  .review-tools button { padding:0 9px; min-height:44px }
+  .score-row { flex-direction:row }
+  .score-head { flex-wrap:wrap }
+  .fund-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .fund-score-name { flex-wrap:wrap }
+  .fund-score,.score { padding:10px; overflow-wrap:anywhere }
+  footer .actions button, footer .actions button.yes { flex:1 1 0; padding:8px 3px; font-size:14px; white-space:normal }
+  footer .actions button.yes { flex-grow:1.6 }
+  footer .hint { display:none }
+  .toast { bottom:calc(100px + env(safe-area-inset-bottom)) }
+}
+.score { container-type:inline-size }
+@container (max-width:175px) {
+  .score-factor { grid-template-columns:1fr; gap:1px }
+  .score-factor .sf-val { text-align:left }
+  .sf-name { font-weight:600 }
+}
+.review-tools button:not(.progress-count) { min-width:44px }
 </style>
 </head>
 <body>
@@ -790,12 +837,19 @@ button.yes:hover { background: color-mix(in srgb, var(--green) 90%, var(--label)
   <header data-testid="today-header">
     <h1 data-testid="today-title">Today</h1>
     <span class="date" id="date" data-testid="today-date"></span>
+    <nav aria-label="Founder Radar">
     <a class="help dashboard-link" href="/dashboard" data-testid="nav-dashboard" title="Calendar and kept history">Dashboard</a>
     <a class="help dashboard-link" href="/admin" data-testid="nav-admin" title="Control room: daily flow, settings, prompts and change log">Control room</a>
     <a class="help kept-link" href="/kept" data-testid="nav-kept" title="Companies you've kept">Kept<span class="kept-badge" id="kept-badge" data-testid="kept-badge" data-count="0"></span></a>
     <a class="help" href="/issues" data-testid="nav-issues" title="Known issues and recommended fixes">Issues</a>
     <a class="help" href="/onboarding" data-testid="nav-onboarding" title="How this works">?</a>
+    </nav>
+    <div class="review-tools">
     <button type="button" class="progress-count" id="progress" data-testid="progress"></button>
+    <button id="undo" hidden>Undo</button>
+    <button id="previous" aria-label="Previous company" disabled>←</button>
+    <button id="next" aria-label="Next company" disabled>→</button>
+    </div>
     <div id="directory" class="directory" hidden>
       <div class="directory-panel" role="dialog" aria-labelledby="directory-title">
         <button type="button" id="directory-close">Close</button>
@@ -1389,12 +1443,12 @@ function renderDone() {
   const keptLine = kept
     ? `<p><a href="/kept" data-testid="done-kept-link">${kept} kept</a> — open Kept any time to track them. Decisions are mirrored to the Google Sheet.</p>`
     : `<p>Nothing kept this round. Press <b>1</b> next time to save a company to <a href="/kept" data-testid="done-kept-link">Kept</a>.</p>`;
-  main.innerHTML = `${renderDiagnostics()}<div class="done-state" data-testid="done-state"><div class="tick">✓</div>
+  main.innerHTML = `<div class="done-state" data-testid="done-state"><div class="tick">✓</div>
     <h2>${Number(data.totals?.awaiting_final_check) ? "You've reviewed the ready companies." : "You've reviewed today's companies."}</h2>
     ${Number(data.totals?.awaiting_final_check) ? `<p>${Number(data.totals.awaiting_final_check)} more awaiting final check. They will appear after approval.</p>` : ""}
     <p>${reviewed} ${reviewed === 1 ? "company" : "companies"} reviewed today. Verdicts saved for the next tuning sweep.</p>
     ${keptLine}
-    <button class="review-again" data-testid="review-again" type="button">Review Again</button></div>`;
+    <button class="review-again" data-testid="review-again" type="button">Review Again</button></div>${renderDiagnostics()}`;
   footer.hidden = true;
   renderProgress();
 }
@@ -1405,13 +1459,14 @@ function render() {
 
   renderKeptBadge(data.totals?.kept);
 
+  window.scrollTo(0, 0);
   const pending = data.companies;
   if (!pending.length) {
     if (Number(data.totals?.reviewed_today) > 0) {
       renderDone(); return;
     }
-    main.innerHTML = `${renderDiagnostics()}<div class="empty" data-testid="empty-state"><h2>Nothing to review</h2>
-      <p style="color:var(--label-2)">${Number(data.totals?.awaiting_final_check) ? `${Number(data.totals.awaiting_final_check)} companies are awaiting their final check. Approved companies will appear here.` : "No company cleared the gates in the last run."}</p></div>`;
+    main.innerHTML = `<div class="empty" data-testid="empty-state"><h2>Nothing to review</h2>
+      <p style="color:var(--label-2)">${Number(data.totals?.awaiting_final_check) ? `${Number(data.totals.awaiting_final_check)} companies are awaiting their final check. Approved companies will appear here.` : "No company cleared the gates in the last run."}</p></div>${renderDiagnostics()}`;
     footer.hidden = true; renderProgress(); return;
   }
   if (i >= pending.length) {
@@ -1454,7 +1509,7 @@ function render() {
   const freshTitle = "Fresh — how likely it is the fund hasn't already seen this (age, tracked press, disclosed funding, discovery route). Unknown funding stays mid, not perfect.";
   const fundName = c.fund_name || c.fund || "this fund";
   const fitKeys = new Set((c.components || []).map(x => x.key).filter(k => !EDGE_KEYS.has(k)));
-  main.innerHTML = `${renderDiagnostics()}
+  main.innerHTML = `
     <article class="card ${thin ? "thin" : ""}" data-testid="card"
              data-company-id="${esc(c.company_id)}" data-tier="${esc(c.tier)}"
              data-coverage="${esc(c.coverage)}" data-thin="${thin}">
@@ -1469,6 +1524,14 @@ function render() {
           ${c.one_liner
             ? `<p class="blurb" data-testid="one-liner">${esc(c.one_liner)}</p>`
             : ""}
+          <div class="route" data-testid="route" data-fund="${esc(c.fund)}">
+            <span class="route-kicker">Send to</span>
+            <div>
+              ${(c.recommendation_reason || c.recommendation_warning) ? `<p data-testid="recommendation-note">${esc(c.recommendation_reason || c.recommendation_warning)}</p>` : ""}
+              <div class="fund" data-testid="route-fund">${esc(c.fund_name || c.fund)}</div>
+              <div class="veh" data-testid="route-vehicle">${esc(c.vehicle || "")}${cheque ? " · " + cheque : ""}</div>
+            </div>
+          </div>
           ${renderEvidence(c)}
         </div>
         <div class="scores" data-testid="scores">
@@ -1498,17 +1561,8 @@ function render() {
         </div>
       </div>
 
+
       ${renderFundScores(c)}
-
-      <div class="route" data-testid="route" data-fund="${esc(c.fund)}">
-        <span class="route-kicker">Send to</span>
-        <div>
-          ${(c.recommendation_reason || c.recommendation_warning) ? `<p data-testid="recommendation-note">${esc(c.recommendation_reason || c.recommendation_warning)}</p>` : ""}
-          <div class="fund" data-testid="route-fund">${esc(c.fund_name || c.fund)}</div>
-          <div class="veh" data-testid="route-vehicle">${esc(c.vehicle || "")}${cheque ? " · " + cheque : ""}</div>
-        </div>
-      </div>
-
       ${renderCriteria(c)}
 
       <details class="why-full" data-testid="explanation-details">
@@ -1517,13 +1571,31 @@ function render() {
       </details>
 
       ${foot ? `<div class="foot" data-testid="card-footnote">${foot}</div>` : ""}
-    </article>`;
+    </article>${renderDiagnostics()}`;
 
   footer.hidden = false;
   renderProgress();
 }
 
+function adjacent(step) {
+  const companies = data?.companies || [];
+  for (let j = i + step; j >= 0 && j < companies.length; j += step) {
+    if (!sessionReviewed.has(companies[j].company_id)) return j;
+  }
+  return -1;
+}
+
+function browse(step) {
+  const target = adjacent(step);
+  if (busy || target < 0) return;
+  i = target;
+  render();
+}
+
 function renderProgress() {
+  $("#previous").disabled = adjacent(-1) < 0;
+  $("#next").disabled = adjacent(1) < 0;
+  $("#undo").hidden = readOnly || !history.at(-1)?.undo_id;
   // Uncapped backlog from the API, not the 20-card page. In-session
   // decisions shrink the count before the next /api/today refetch.
   const totalsRemaining = Number(data?.totals?.remaining);
@@ -1592,8 +1664,10 @@ async function decide(verdict) {
       toast(`${c.name} — ${verdict}`);
     }
     if (data !== queue) return;   // the queue was replaced meanwhile: leave `i` alone
-    i = index + 1;
-    if (i >= data.companies.length) {
+    // Browsing can leave undecided companies on either side.
+    i = adjacent(1);
+    if (i < 0) i = data.companies.findIndex(row => !sessionReviewed.has(row.company_id));
+    if (i < 0) {
       await loadToday();
     } else {
       render();
@@ -1655,22 +1729,17 @@ async function undo() {
 }
 
 document.addEventListener("keydown", (e) => {
+  if (!$("#directory").hidden) {
+    if (e.key === "Escape") closeDirectory();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return undo(); }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "1") return decide("worth contacting");
   if (e.key === "2") return decide("unsure");
   if (e.key === "3") return decide("not for me");
-  if (e.key === "ArrowRight") {
-    if (busy) return;
-    if (i + 1 < (data?.companies?.length || 0)) { i += 1; render(); }
-  }
-  if (e.key === "ArrowLeft")  {
-    if (busy) return;
-    const target = i - 1;
-    if (target >= 0 && !sessionReviewed.has(data.companies[target].company_id)) {
-      i = target; render();
-    }
-  }
+  if (e.key === "ArrowRight") browse(1);
+  if (e.key === "ArrowLeft") browse(-1);
 });
 
 function showDirectory() {
@@ -1678,12 +1747,18 @@ function showDirectory() {
   const names = data?.directory?.length ? data.directory : (data?.companies || []).map(c => ({
     company_id: c.company_id, name: c.name, fund: c.fund, one_liner: c.one_liner || "",
   }));
-  list.innerHTML = names.map(row =>
+  list.innerHTML = names.filter(row => !sessionReviewed.has(row.company_id)).map(row =>
     `<li><button type="button" data-company="${esc(row.company_id)}">` +
     `<strong>${esc(row.name)}</strong>` +
     `<span class="sub">${esc(row.fund || "")}${row.one_liner ? " — " + esc(row.one_liner) : ""}</span>` +
     `</button></li>`).join("") || "<li>Nothing is ready to review.</li>";
   $("#directory").hidden = false;
+  $("#directory-close").focus();
+}
+
+function closeDirectory() {
+  $("#directory").hidden = true;
+  $("#progress").focus();
 }
 
 async function jumpToCompany(id) {
@@ -1702,9 +1777,12 @@ async function jumpToCompany(id) {
 }
 
 document.addEventListener("click", (e) => {
+  if (e.target.closest("#previous")) return browse(-1);
+  if (e.target.closest("#next")) return browse(1);
+  if (e.target.closest("#undo")) return undo();
   if (e.target.closest("#progress")) { showDirectory(); return; }
   if (e.target.closest("#directory-close") || e.target.id === "directory") {
-    $("#directory").hidden = true; return;
+    closeDirectory(); return;
   }
   const pick = e.target.closest("#directory-list button[data-company]");
   if (pick) { jumpToCompany(pick.dataset.company); return; }
