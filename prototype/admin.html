@@ -540,6 +540,10 @@ tbody tr:hover td,.prompt-item:hover { background:var(--fill) }
   td code,.wrapcell,.link-btn { white-space:normal; overflow-wrap:anywhere; min-width:0 }
 }
 @media(max-width:600px) {
+  html:has(#tab-users) { scroll-padding-top:106px }
+  .tabs:has(#tab-users) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 6px }
+  .tabs:has(#tab-users) .tab { justify-content:center; white-space:normal; text-align:center }
+  .workspace:has(#tab-users) .savebar { top:93px }
   .field,.mono-area { font-size:16px }
   .savebar .grow { flex-basis:100% }
   .glance { gap:5px 14px; padding:12px }
@@ -830,6 +834,11 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
     </div>
   </section>
 
+  <section class="panel" id="users-access-required" aria-labelledby="users-access-title" hidden>
+    <h2 class="section-title" id="users-access-title">User Management</h2>
+    <p class="lede-sm">Administrator access is required. Sign in with an administrator account to manage users and passwords.</p>
+    <button type="button" class="btn btn-secondary" id="users-back-to-flow">Back to Flow</button>
+  </section>
   <!--USERS_SECTION-->
   </main>
 </div>
@@ -957,6 +966,7 @@ function todayQaMessage(d) {
 
   function tabFromHash() {
     var h = location.hash.replace('#', '');
+    if (h === 'users' && !$('tab-users')) return 'users-access-required';
     return TABS.indexOf(h) >= 0 ? h : 'flow';
   }
   function setTab(name) {
@@ -966,11 +976,13 @@ function todayQaMessage(d) {
   function activate(name) {
     if (state.tab !== name) window.scrollTo(0, 0);
     state.tab = name;
+    var blocked = name === 'users-access-required';
+    $('users-access-required').hidden = !blocked;
     TABS.forEach(function (t) {
       var on = t === name;
       var tab = $('tab-' + t);
       tab.setAttribute('aria-selected', on ? 'true' : 'false');
-      tab.tabIndex = on ? 0 : -1;
+      tab.tabIndex = on || (blocked && t === 'flow') ? 0 : -1;
       $('panel-' + t).hidden = !on;
     });
     if (name !== 'settings') codexStop();
@@ -2165,8 +2177,10 @@ function todayQaMessage(d) {
     tab.addEventListener('click', function () { setTab(tab.getAttribute('data-tab')); });
   });
 
+  $('users-back-to-flow').onclick = function () { setTab('flow'); $('tab-flow').focus(); };
+
   $('tablist').addEventListener('keydown', function (e) {
-    var i = TABS.indexOf(state.tab);
+    var i = Math.max(0, TABS.indexOf(state.tab));
     var j = -1;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % TABS.length;
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i - 1 + TABS.length) % TABS.length;
@@ -2358,7 +2372,9 @@ function todayQaMessage(d) {
   rail.addEventListener('change', orientTabs);
   orientTabs();
   var start = tabFromHash();
-  if (location.hash !== '#' + start) history.replaceState(null, '', '#' + start);
+  if (start !== 'users-access-required' && location.hash !== '#' + start) {
+    history.replaceState(null, '', '#' + start);
+  }
   activate(start);
 })();
 </script>
