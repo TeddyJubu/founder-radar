@@ -1,4 +1,7 @@
+import '/radar-ui-sdk.js';
+
 (() => {
+  const dialog = document.getElementById('radar-dialog');
   const panel = document.getElementById('radar-panel');
   const launch = document.querySelector('.radar-launch');
   const log = panel.querySelector('.radar-log');
@@ -6,6 +9,8 @@
   const start = panel.querySelector('.radar-start');
   const form = panel.querySelector('form');
   const input = panel.querySelector('textarea');
+  const composer = panel.querySelector('ui-textarea');
+  if (matchMedia('(pointer: coarse)').matches) composer.removeAttribute('submit-shortcut');
   const send = form.querySelector('button');
   const clear = panel.querySelector('.radar-clear');
   const verdictBar = document.querySelector('[data-testid="verdict-bar"]');
@@ -46,8 +51,7 @@
   function updateComposer() {
     send.disabled = pending || !input.value.trim();
     clear.disabled = pending || !log.childElementCount;
-    input.style.height = 'auto';
-    input.style.height = input.scrollHeight + 'px';
+
   }
 
   function reset() {
@@ -55,7 +59,7 @@
     proposalActions = null;
     log.replaceChildren();
     start.hidden = false;
-    input.value = '';
+    composer.value = '';
     scroll.scrollTop = 0;
     updateComposer();
   }
@@ -116,41 +120,36 @@
         message(error.message + ' Check Control room before trying again.', 'error');
       } finally {
         setPending(false);
-        if (panel.open) input.focus();
+        if (dialog.open) input.focus();
       }
     };
-    actions.append(apply, dismiss);
+    apply.dataset.agentConfirm = proposal.label;
+    for (const button of [apply, dismiss]) {
+      const wrapper = document.createElement('ui-button');
+      wrapper.append(button);
+      actions.append(wrapper);
+    }
     box.append(label, actions);
     log.append(box);
     scrollToLatest();
   }
 
-  launch.onclick = () => {
-    panel.showModal();
-    updateComposer();
-  };
-  panel.querySelector('.radar-close').onclick = () => panel.close();
+  dialog.addEventListener('openchange', updateComposer);
   clear.onclick = () => { reset(); input.focus(); };
   panel.querySelectorAll('.radar-suggestions button').forEach(button => {
     button.onclick = () => {
-      input.value = button.textContent;
+      composer.value = button.textContent;
       updateComposer();
       form.requestSubmit();
     };
   });
-  input.oninput = updateComposer;
-  input.onkeydown = event => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !matchMedia('(pointer: coarse)').matches) {
-      event.preventDefault();
-      if (!send.disabled) form.requestSubmit();
-    }
-  };
+  composer.addEventListener('valuechange', updateComposer);
   form.onsubmit = async event => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || pending) return;
     start.hidden = true;
-    input.value = '';
+    composer.value = '';
     const turn = message(text, 'user');
     setPending(true);
     const placeholder = message('Radar is thinking…', 'status');
@@ -165,7 +164,7 @@
       turn.remove();
       placeholder.remove();
       message(error.message, 'error');
-      if (!input.value) input.value = text;
+      if (!input.value) composer.value = text;
     } finally {
       setPending(false);
     }

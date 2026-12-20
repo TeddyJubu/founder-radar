@@ -1,0 +1,12 @@
+{
+  "name": "radar-ui-sdk-build",
+  "private": true,
+  "scripts": {
+    "build": "esbuild radar.mjs --bundle --format=esm --minify --legal-comments=eof --outfile=../radar-ui-sdk.js"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/web": "0.1.0-beta.26",
+    "esbuild": "0.25.12"
+  }
+}

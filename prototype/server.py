@@ -2313,7 +2313,7 @@ def make_handler(conn: sqlite3.Connection):
                 panel = (HERE / "users-panel.html").read_text(encoding="utf-8")
                 self._send(200, page.replace("<!--USERS_PANEL-->", panel).encode(),
                            "text/html; charset=utf-8")
-            elif self.path in ("/radar-chat.css", "/radar-chat.js"):
+            elif self.path in ("/radar-chat.css", "/radar-chat.js", "/radar-ui-sdk.js"):
                 content_type = "text/css" if self.path.endswith(".css") else "text/javascript"
                 self._send(200, (HERE / self.path[1:]).read_bytes(), content_type + "; charset=utf-8")
             elif self.path == "/tokens.css":

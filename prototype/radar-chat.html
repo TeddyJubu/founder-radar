@@ -1,11 +1,13 @@
 <link rel="stylesheet" href="/radar-chat.css">
-<button class="radar-launch" type="button" aria-haspopup="dialog" aria-controls="radar-panel"><span class="radar-mark" aria-hidden="true"></span>Ask Radar</button>
-<dialog id="radar-panel" aria-labelledby="radar-title">
+<ui-dialog id="radar-dialog" close-on-outside-press="true">
+<ui-dialog-trigger><button class="radar-launch" type="button"><span class="radar-mark" aria-hidden="true"></span>Ask Radar</button></ui-dialog-trigger>
+<ui-dialog-backdrop class="radar-backdrop" hidden></ui-dialog-backdrop>
+<ui-dialog-content id="radar-panel" initial-focus=".radar-close" keep-mounted hidden>
   <div class="radar-shell">
     <div class="radar-head">
-      <h2 id="radar-title"><span class="radar-mark" aria-hidden="true"></span>Radar</h2>
-      <button class="radar-clear" type="button">New chat</button>
-      <button class="radar-close" type="button" aria-label="Close Radar" autofocus>×</button>
+      <ui-dialog-title as-child><h2 id="radar-title"><span class="radar-mark" aria-hidden="true"></span>Radar</h2></ui-dialog-title>
+      <ui-button><button class="radar-clear" type="button">New chat</button></ui-button>
+      <ui-dialog-close><button class="radar-close" type="button" aria-label="Close Radar">×</button></ui-dialog-close>
     </div>
     <div class="radar-scroll">
       <section class="radar-start" aria-labelledby="radar-start-title">
@@ -21,11 +23,12 @@
     </div>
     <form class="radar-compose">
       <div class="radar-input">
-        <textarea id="radar-message" aria-label="Message Radar" placeholder="Tell Radar what to change…" maxlength="2000" rows="1" required></textarea>
-        <button type="submit" disabled>Send <span aria-hidden="true">↑</span></button>
+        <ui-textarea auto-resize submit-shortcut="enter"><textarea id="radar-message" aria-label="Message Radar" placeholder="Tell Radar what to change…" maxlength="2000" rows="1" required></textarea></ui-textarea>
+        <ui-button><button type="submit" disabled>Send <span aria-hidden="true">↑</span></button></ui-button>
       </div>
       <div class="radar-hint">Enter to send · Shift + Enter for a new line</div>
     </form>
   </div>
-</dialog>
-<script src="/radar-chat.js" defer></script>
+</ui-dialog-content>
+</ui-dialog>
+<script type="module" src="/radar-chat.js"></script>
