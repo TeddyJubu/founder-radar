@@ -562,6 +562,19 @@ tbody tr:hover td,.prompt-item:hover { background:var(--fill) }
 }
 body.writer :is(.codex-actions, #backups-release, [data-action="restore-db"], [data-action="rollback-code"]) { display:none }
 body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator manages connections and restores."; color:var(--label-2); font-size:13px }
+.filter .linkbtn { margin:0; min-height:40px; padding:0 8px }
+#prompt-draft { align-self:center; color:var(--label-2); font-size:13px }
+#prompt-draft:empty { display:none }
+.change-values summary { cursor:pointer }
+.change-values dt { font-weight:650; margin-top:10px }
+.change-values dd { margin:0 }
+.change-values pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 }
+#prompt-preview-wrap:focus-visible { outline-offset:6px }
+@media(max-width:600px) {
+  .filter { gap:4px 10px }
+  .filter input { flex:1 1 72%; min-width:0 }
+  .filter [role="status"] { flex-basis:100% }
+}
 </style>
 </head>
 <body class="page-admin">
@@ -589,6 +602,7 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
         <h2 class="section-title">Daily run</h2>
         <div id="flow-meta"></div>
       </div>
+      <button type="button" class="btn btn-secondary ro-ok" id="flow-refresh">Refresh</button>
       <button type="button" class="btn" id="rescore-button" data-testid="rescore-button" title="Recalculates scores from the current settings. No AI, no network.">Rescore now</button>
       <p class="msg toolbar-msg" id="flow-msg" role="status" hidden></p>
     </div>
@@ -649,13 +663,14 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
     <h2 class="section-title" id="values-title">Run settings</h2>
     <p class="lede-sm">Save applies only to edited rows.</p>
 
-    <div class="settings-group">
+    <div class="settings-group" id="settings-group">
     <div class="savebar">
       <div class="grow">
         <label class="field-label" for="settings-note">Note (optional)</label>
         <input id="settings-note" class="field" type="text" maxlength="200" autocomplete="off">
       </div>
-      <span id="settings-count"></span>
+      <span id="settings-count" role="status"></span>
+      <button type="button" class="btn btn-secondary" id="settings-discard" hidden>Discard edits</button>
       <button type="button" class="btn" id="settings-save" data-testid="settings-save" disabled>Save changes</button>
     </div>
     <p class="msg" id="settings-msg" role="status" data-testid="settings-msg" hidden></p>
@@ -734,7 +749,7 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
       <ul class="prompt-list" id="prompt-list" aria-label="Prompts"></ul>
 
       <div class="editor">
-        <p class="empty" id="prompt-empty">Pick a prompt to read or edit it.</p>
+        <p class="empty" id="prompt-empty">Loading prompts…</p>
 
         <div id="prompt-detail" hidden>
           <div class="detail-head">
@@ -761,9 +776,10 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
           </div>
 
           <div class="btn-row">
+            <span id="prompt-draft" role="status"></span>
             <button type="button" class="btn" id="prompt-save" data-testid="prompt-save" disabled>Save</button>
             <button type="button" class="btn btn-danger" id="prompt-reset" data-testid="prompt-reset">Reset to default</button>
-            <button type="button" class="btn btn-secondary ro-ok" id="prompt-preview-btn" data-testid="prompt-preview">Preview</button>
+            <button type="button" class="btn btn-secondary ro-ok" id="prompt-preview-btn" data-testid="prompt-preview">Preview saved prompt</button>
             <button type="button" class="btn btn-secondary ro-ok" id="prompt-default-btn" data-testid="prompt-show-default" aria-expanded="false" aria-controls="prompt-default-wrap">Show default</button>
           </div>
 
@@ -998,16 +1014,28 @@ function todayQaMessage(d) {
 
   async function loadFlow() {
     var body = $('flow-body');
+    var refresh = $('flow-refresh');
+    if (refresh.disabled) return;
+    if ($('flow-msg').classList.contains('err')) $('flow-msg').hidden = true;
+    setLoading(refresh, true);
+    body.setAttribute('aria-busy', 'true');
     try {
       state.flow = await api('/api/admin/flow');
       renderFlow(state.flow);
     } catch (e) {
       if (!state.flow) body.innerHTML = '<p class="empty">The flow could not be loaded.</p>';
       notify($('flow-msg'), e.message, 'err');
+    } finally {
+      body.setAttribute('aria-busy', 'false');
+      setLoading(refresh, false);
     }
   }
 
   function renderFlow(d) {
+    var openStages = new Set(Array.from($('flow-body').querySelectorAll('.stage:has(details[open])'),
+      function (stage) { return stage.dataset.testid; }));
+    var sourceSearch = filters.get('flow-sources');
+    var term = sourceSearch ? sourceSearch.value : '';
     var hash = d.active_config_hash ? String(d.active_config_hash).slice(0, 12) : null;
     $('flow-meta').innerHTML =
       'Updated ' + esc(fmtDate(d.generated_at)) +
@@ -1029,7 +1057,7 @@ function todayQaMessage(d) {
       });
       return '<li class="stage" data-testid="stage-' + esc(s.id) + '">' +
         '<div class="stage-card">' +
-          '<details><summary>' + esc(s.name) + '</summary>' +
+          '<details' + (openStages.has('stage-' + s.id) ? ' open' : '') + '><summary>' + esc(s.name) + '</summary>' +
           '<p class="summary">' + esc(s.summary) + '</p>' +
           '<div class="pills">' + [s.ai ? 'Uses AI' : 'No AI',
             s.network ? 'Network access' : 'Offline',
@@ -1104,10 +1132,12 @@ function todayQaMessage(d) {
       '<div class="table-wrap"><table class="src-table"><thead><tr>' +
         '<th scope="col">Source</th><th scope="col">Status</th><th scope="col">Items</th>' +
         '<th scope="col">Duration</th><th scope="col">Error</th>' +
-      '</tr></thead><tbody>' + sources + '</tbody></table></div>' +
+      '</tr></thead><tbody id="flow-sources">' + sources + '</tbody></table></div>' +
 
       '<h2 class="section-title" id="now-title">Current totals</h2>' +
       '<div class="tiles">' + tiles + '</div>';
+    filters.delete('flow-sources');
+    addFilter('flow-sources', 'Search source results', term);
   }
 
   function syncStageToggle() {
@@ -1165,13 +1195,22 @@ function todayQaMessage(d) {
 
   /* ───────────────────────────────────────── 2. Settings */
 
-  async function loadSettings(force) {
+  async function loadSettings(force, saved) {
     if (state.settings && !force) { applyHighlight(); return true; }
     var msg = $('settings-msg');
     try {
       var d = await api('/api/admin/settings');
+      var draft = new Map();
+      if (!saved) state.rows.forEach(function (row, key) {
+        if (row.input.value !== row.original) draft.set(key, row.input.value);
+      });
       state.settings = d;
       renderSettingsForm(d);
+      draft.forEach(function (value, key) {
+        var row = state.rows.get(key);
+        if (row) row.input.value = value;
+      });
+      updateChanged();
       renderSources();
       loadFunds();
       loadFocus();
@@ -1257,6 +1296,19 @@ function todayQaMessage(d) {
     updateChanged();
   }
 
+  function warnBeforeLeaving(event) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  function watchUnsavedEdits() {
+    var pending = promptDirty() || Array.from(state.rows.values()).some(function (row) {
+      return row.input.value !== row.original;
+    });
+    if (pending) window.addEventListener('beforeunload', warnBeforeLeaving);
+    else window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }
+
   function updateChanged() {
     var n = 0;
     state.rows.forEach(function (r) {
@@ -1266,7 +1318,9 @@ function todayQaMessage(d) {
       r.changedTag.hidden = !changed;
     });
     $('settings-save').disabled = n === 0;
-    $('settings-count').textContent = n ? n + ' changed' : '';
+    $('settings-count').textContent = n ? n + (n === 1 ? ' unsaved edit' : ' unsaved edits') : '';
+    $('settings-discard').hidden = !n;
+    watchUnsavedEdits();
   }
 
   function onSettingInput(e) {
@@ -1300,13 +1354,18 @@ function todayQaMessage(d) {
       return;
     }
     var btn = $('settings-save');
-    btn.disabled = true;
+    if (btn.disabled) return;
+    setLoading(btn, true, 'Saving…');
+    $('settings-group').setAttribute('aria-busy', 'true');
+    var editable = Array.from($('settings-form').querySelectorAll('input:not(:disabled), select:not(:disabled)'));
+    editable.forEach(function (input) { input.disabled = true; });
+    $('settings-discard').disabled = true;
     var note = $('settings-note').value.trim();
     try {
       var d = await api('/api/admin/settings', { method: 'POST', body: { changes: changes, note: note } });
       var r = d.rescore || {};
       $('settings-note').value = '';
-      var ok = await loadSettings(true);
+      var ok = await loadSettings(true, true);
       if (ok) {
         notify(msg, 'Saved — sheet: ' + fmtVal(d.sheet_sync) + ', rescored ' +
           fmtVal(r.scored === undefined ? 0 : r.scored) + ' companies, ' +
@@ -1315,6 +1374,11 @@ function todayQaMessage(d) {
       }
     } catch (e) {
       showSettingsErrors(e, msg);
+    } finally {
+      editable.forEach(function (input) { input.disabled = false; });
+      $('settings-discard').disabled = false;
+      $('settings-group').setAttribute('aria-busy', 'false');
+      setLoading(btn, false);
       updateChanged();
     }
   }
@@ -1863,6 +1927,13 @@ function todayQaMessage(d) {
 
   /* ───────────────────────────────────────── 3. Prompts */
 
+  function updatePromptDraft() {
+    var dirty = promptDirty();
+    $('prompt-draft').textContent = dirty ? 'Unsaved edits' : '';
+    $('prompt-save').disabled = !dirty;
+    watchUnsavedEdits();
+  }
+
   function promptDirty() {
     return !!state.prompt && $('prompt-text').value !== String(state.prompt.text || '');
   }
@@ -1939,7 +2010,7 @@ function todayQaMessage(d) {
     $('pd-effect').textContent = d.effect || '';
     $('prompt-text').value = d.text || '';
     $('prompt-note').value = '';
-    $('prompt-save').disabled = true;
+    updatePromptDraft();
     $('prompt-default').textContent = d.default_text || '';
     $('prompt-default-wrap').hidden = true;
     $('prompt-default-btn').textContent = 'Show default';
@@ -1966,14 +2037,19 @@ function todayQaMessage(d) {
       notify(msg, 'Prompt text cannot be empty.', 'err');
       return;
     }
-    $('prompt-save').disabled = true;
+    if ($('prompt-save').disabled) return;
+    setLoading($('prompt-save'), true, 'Saving…');
+    $('prompt-text').readOnly = true;
     try {
       var d = await api('/api/admin/prompts', { method: 'POST', body: { key: key, text: text, note: note } });
       await refreshPrompt(key);
       notify(msg, 'Saved as version ' + fmtVal(d.version) + '.', 'ok');
     } catch (e) {
       notify(msg, e.message, 'err');
-      $('prompt-save').disabled = !promptDirty();
+    } finally {
+      $('prompt-text').readOnly = false;
+      setLoading($('prompt-save'), false);
+      updatePromptDraft();
     }
   }
 
@@ -1995,16 +2071,24 @@ function todayQaMessage(d) {
   async function previewPrompt() {
     var msg = $('prompts-msg');
     var key = state.promptKey;
-    if (!key) return;
+    var button = $('prompt-preview-btn');
+    if (!key || button.disabled) return;
+    setLoading(button, true, 'Loading preview…');
     try {
       var d = await api('/api/admin/prompts/' + encodeURIComponent(key) + '/preview');
+      if (key !== state.promptKey) return;
       var notes = ['Sample: ' + (d.sample || '—')];
       if (promptDirty()) notes.push('Preview shows the saved text, not your unsaved edits.');
       $('prompt-sample').textContent = notes.join(' ');
       $('prompt-preview').textContent = d.preview || '';
-      $('prompt-preview-wrap').hidden = false;
+      var preview = $('prompt-preview-wrap');
+      preview.hidden = false;
+      preview.tabIndex = -1;
+      preview.focus();
     } catch (e) {
       notify(msg, e.message, 'err');
+    } finally {
+      setLoading(button, false);
     }
   }
 
@@ -2030,6 +2114,9 @@ function todayQaMessage(d) {
     var msg = $('backups-msg');
     var dbBody = $('backups-db-body');
     var codeBody = $('backups-code-body');
+    var refresh = $('backups-refresh');
+    if (refresh.disabled) return;
+    setLoading(refresh, true);
     try {
       var d = await api('/api/admin/backups');
       state.backups = d;
@@ -2070,8 +2157,12 @@ function todayQaMessage(d) {
       msg.hidden = true;
     } catch (e) {
       notify(msg, e.message, 'err');
-      dbBody.innerHTML = '<tr><td colspan="4" class="empty">Backups could not be loaded.</td></tr>';
-      codeBody.innerHTML = '<tr><td colspan="4" class="empty">Backups could not be loaded.</td></tr>';
+      if (!state.backups) {
+        dbBody.innerHTML = '<tr><td colspan="4" class="empty">Backups could not be loaded.</td></tr>';
+        codeBody.innerHTML = '<tr><td colspan="4" class="empty">Backups could not be loaded.</td></tr>';
+      }
+    } finally {
+      setLoading(refresh, false);
     }
   }
 
@@ -2145,9 +2236,22 @@ function todayQaMessage(d) {
 
   /* ───────────────────────────────────────── 5. Changes */
 
+  function changeValues(oldValue, newValue) {
+    var oldText = fmtVal(oldValue), newText = fmtVal(newValue);
+    var summary = '<span class="mono">' + esc(short(oldValue, 64)) + '</span> → ' +
+      '<span class="mono">' + esc(short(newValue, 64)) + '</span>';
+    if (oldText.length <= 64 && newText.length <= 64) return summary;
+    return '<details class="change-values"><summary>' + summary + '</summary>' +
+      '<dl><dt>Previous</dt><dd><pre>' + esc(oldText) + '</pre></dd>' +
+      '<dt>New</dt><dd><pre>' + esc(newText) + '</pre></dd></dl></details>';
+  }
+
   async function loadChanges() {
     var body = $('changes-body');
     var msg = $('changes-msg');
+    var refresh = $('changes-refresh');
+    if (refresh.disabled) return;
+    setLoading(refresh, true);
     try {
       var d = await api('/api/admin/changes');
       var list = d.changes || [];
@@ -2156,8 +2260,7 @@ function todayQaMessage(d) {
           '<td class="time">' + esc(fmtDate(c.at)) + '</td>' +
           '<td><span class="tag">' + esc(c.kind || '—') + '</span></td>' +
           '<td><code>' + esc(c.key || '—') + '</code></td>' +
-          '<td class="wrapcell"><span class="mono" title="' + esc(fmtVal(c.old_value)) + '">' + esc(short(c.old_value, 140)) + '</span>' +
-            ' → <span class="mono" title="' + esc(fmtVal(c.new_value)) + '">' + esc(short(c.new_value, 140)) + '</span></td>' +
+          '<td class="wrapcell">' + changeValues(c.old_value, c.new_value) + '</td>' +
           '<td class="wrapcell">' + (c.note ? esc(c.note) : '<span class="muted">—</span>') + '</td>' +
           '<td class="nowrap">' + esc(c.sheet_sync || '—') + '</td>' +
         '</tr>';
@@ -2168,6 +2271,8 @@ function todayQaMessage(d) {
       if (!body.children.length || body.textContent.indexOf('Loading') >= 0) {
         body.innerHTML = '<tr><td colspan="6" class="empty">The change log could not be loaded.</td></tr>';
       }
+    } finally {
+      setLoading(refresh, false);
     }
   }
 
@@ -2198,6 +2303,7 @@ function todayQaMessage(d) {
     var action = el.getAttribute('data-action');
     if (action === 'tune') tune(el.getAttribute('data-stage'));
     else if (action === 'prompt' || action === 'pick') {
+      if ($('prompt-text').readOnly) return;
       state.promptKey = el.getAttribute('data-key');
       setTab('prompts');
     }
@@ -2226,7 +2332,19 @@ function todayQaMessage(d) {
   $('backups-release').addEventListener('click', releaseHold);
   $('settings-form').addEventListener('input', onSettingInput);
   $('settings-form').addEventListener('change', onSettingInput);
+  $('flow-refresh').addEventListener('click', loadFlow);
   $('settings-save').addEventListener('click', saveSettings);
+  $('settings-discard').onclick = function () {
+    state.rows.forEach(function (row) {
+      row.input.value = row.original;
+      row.err.textContent = '';
+      row.err.hidden = true;
+    });
+    $('settings-note').value = '';
+    $('settings-msg').hidden = true;
+    updateChanged();
+    $('settings-count').textContent = 'Edits discarded';
+  };
   $('add-source').addEventListener('submit', addSource);
   $('focus-set').addEventListener('click', function () {
     var fund = $('focus-fund').value, days = $('focus-days').value || '7';
@@ -2250,7 +2368,7 @@ function todayQaMessage(d) {
     e.preventDefault();
     saveVehicle(form);
   });
-  $('prompt-text').addEventListener('input', function () { $('prompt-save').disabled = !promptDirty(); });
+  $('prompt-text').addEventListener('input', updatePromptDraft);
   $('prompt-save').addEventListener('click', savePrompt);
   $('prompt-reset').addEventListener('click', resetPrompt);
   $('prompt-preview-btn').addEventListener('click', previewPrompt);
@@ -2287,24 +2405,38 @@ function todayQaMessage(d) {
     }
   }
 
-  function addFilter(id, placeholder) {
+  function setLoading(button, loading, label) {
+    if (loading) button.dataset.originalLabel = button.textContent;
+    button.textContent = loading ? (label || 'Refreshing…') : button.dataset.originalLabel;
+    button.disabled = loading;
+  }
+
+  function addFilter(id, placeholder, initialValue) {
     var container = $(id);
     var target = container.closest('.table-wrap') || container;
     var bar = document.createElement('div');
     bar.className = 'filter';
     var input = document.createElement('input');
     input.type = 'search';
+    input.value = initialValue || '';
     input.placeholder = placeholder;
     input.className = 'field';
     input.setAttribute('aria-label', placeholder);
     input.setAttribute('aria-controls', id);
+    var clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'linkbtn ro-ok';
+    clear.textContent = 'Clear';
+    clear.setAttribute('aria-label', 'Clear ' + placeholder.toLowerCase());
+    clear.onclick = function () { clearFilter(id); input.focus(); };
     var count = document.createElement('span');
     count.setAttribute('role', 'status');
-    bar.append(input, count);
+    bar.append(input, clear, count);
     target.before(bar);
     filters.set(id, input);
     function apply() {
       var term = input.value.trim().toLowerCase();
+      clear.hidden = !term;
       var shown = 0;
       var rows = Array.from(container.children);
       if (rows.length === 1 && rows[0].querySelector('[colspan]')) {
@@ -2321,10 +2453,11 @@ function todayQaMessage(d) {
         });
         if (!row.hidden) shown++;
       });
-      count.textContent = !term ? '' : shown ? shown + ' of ' + rows.length : 'No matches. Clear the search to see all rows.';
+      count.textContent = !rows.length ? '' : !term ? rows.length + ' results' : shown ? shown + ' of ' + rows.length + ' results' : 'No matching results.';
     }
     input.addEventListener('input', apply);
     new MutationObserver(apply).observe(container, {childList:true});
+    apply();
   }
   $('expand-editor').onclick = function () {
     var expanded = $('prompt-text').classList.toggle('expanded');

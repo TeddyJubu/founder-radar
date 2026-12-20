@@ -23,7 +23,9 @@
 .user-management small { display:block; font-size:13px }
 .user-management .access { width:150px; font-size:14px }
 .user-management #users-status { margin:16px 0 8px; font-size:13px }
-.user-management #users-reload { background:none; color:var(--blue); border:0; padding:0 }
+.user-management .users-toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+.user-management #users-search { flex:1 1 220px; max-width:370px }
+.user-management #users-reload { color:var(--blue); white-space:nowrap }
 .user-management #users-list + p { margin-top:16px }
 .user-management dialog { background:var(--bg-3); color:var(--label); padding:24px; width:min(440px,94vw); border:1px solid var(--separator); border-radius:10px; overflow-wrap:anywhere }
 .user-management dialog::backdrop { background:#0f192a66 }
@@ -48,11 +50,14 @@
     </div>
   </div>
   <p class="description"><b>Read</b> lets people view Radar. <b>Read + write</b> also lets them review companies and edit settings, sources, funds and prompts. Only administrators can manage accounts, AI connections and restores.</p>
+  <div class="users-toolbar">
+    <input id="users-search" type="search" aria-label="Search users" placeholder="Search by name, email or access" autocomplete="off">
+    <button id="users-reload" type="button">Refresh list</button>
+  </div>
   <p id="users-status" role="status">Loading users…</p>
   <p id="users-error" role="alert"></p>
   <div id="users-list"></div>
   <p>Access changes apply at the next sign-in. Existing sessions may remain active for up to 8 hours.</p>
-  <button id="users-reload">Refresh list</button>
 
 <dialog id="users-dialog" aria-labelledby="users-title">
   <form id="users-edit">
@@ -124,20 +129,43 @@ function person(user) {
   }
   return row;
 }
+let accounts = [];
+let lastUpdate = '';
+
+function displayAccounts() {
+  const term = byId('search').value.trim().toLowerCase();
+  const result = accounts.filter(user => {
+    const roles = user.roles || [];
+    const access = roles.includes('authp/admin') ? 'Administrator' : writable(user) ? 'Read + write' : 'Read';
+    return [user.username, user.email, access, user.disabled ? 'Disabled' : '']
+      .join(' ').toLowerCase().includes(term);
+  });
+  byId('list').replaceChildren(...result.map(person));
+  const count = term ? result.length + ' of ' + accounts.length : accounts.length;
+  const label = term && !result.length ? 'No matching accounts.' :
+    count + (accounts.length === 1 && !term ? ' account' : ' accounts');
+  byId('status').textContent = lastUpdate + label;
+}
+
 async function load(message='') {
   byId('error').textContent = '';
   byId('reload').disabled = byId('create').disabled = true;
-  byId('list').replaceChildren();
+  byId('list').setAttribute('aria-busy','true');
+  byId('status').textContent = 'Refreshing users…';
   try {
     const {users} = await portal('users', {});
     users.sort((a,b) => a.username.localeCompare(b.username));
-    byId('list').replaceChildren(...users.map(person));
-    byId('status').textContent = message + users.length + (users.length === 1 ? ' account' : ' accounts');
+    accounts = users;
+    lastUpdate = message;
+    displayAccounts();
     byId('create').disabled = false;
   } catch (err) {
     byId('status').textContent = message;
     byId('error').textContent = err.message;
-  } finally { byId('reload').disabled = false; }
+  } finally {
+    byId('list').setAttribute('aria-busy','false');
+    byId('reload').disabled = false;
+  }
 }
 function openEditor(op, user) {
   operation = op;
@@ -204,6 +232,7 @@ dialog.onclose = () => { byId('secret').value = ''; target = null; };
 window.addEventListener('pagehide', () => { byId('secret').value = ''; dialog.close(); });
 byId('create').onclick = () => openEditor('add');
 byId('reload').onclick = () => load();
+byId('search').oninput = displayAccounts;
 if (root.closest('#panel-users')) {
   root.closest('#panel-users').addEventListener('radar:users-open', () => load(), {once:true});
 } else {
