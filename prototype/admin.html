@@ -447,78 +447,116 @@ td .empty { padding: var(--s4) 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
-/* Control room */
+/* Room navigation and working surfaces */
 :root {
-  --blue:#14634f; --blue-fill:#135342; --green:#17674b;
-  --bg-2:#f6f6f1; --label:#142d27; --separator:#183f3221;
-  --display:Georgia,"Bitstream Charter","Times New Roman",serif;
-  --lift:0 3px 12px #18372906;
+  --blue:#205eaf; --blue-fill:#204f90; --label:#20242a; --label-2:#515963;
+  --label-3:#626b75; --bg-2:#fff; --separator:#dde1e5; --lift:none;
+  --r-card:0; --r-control:5px; --fill:#f2f4f6;
 }
 @media(prefers-color-scheme:dark) {
-  :root { --blue:#88d7b9; --green:#88d7b9; --bg-2:#101815; --bg-3:#18231f; --label:#f1f5ef; --separator:#ffffff24 }
+  :root { --blue:#93bfff; --label:#e6e8eb; --label-2:#bbc1cb; --label-3:#a7b0ba;
+    --bg-2:#181a1e; --bg-3:#181a1e; --separator:#383d45; --fill:#24282f }
+  :root:not([data-theme="light"]) { --lift:none }
 }
-html { scroll-padding-top:78px }
-.wrap { max-width:1160px; padding-top:0 }
-header.top { min-height:76px; align-items:center; justify-content:space-between; border-bottom:1px solid var(--separator); padding:12px 0 }
-.brand { display:flex; align-items:center; gap:10px; font-weight:650; letter-spacing:-.55px }
-.brand svg { color:var(--blue) }
-.nav a { background:none; box-shadow:none; color:var(--label-2); font-size:14px; font-weight:500 }
-h1 { margin:24px 0 12px; font:400 clamp(36px,4vw,50px)/1.1 var(--display); letter-spacing:-.045em }
-.tabs { position:sticky; top:0; z-index:10; background:var(--bg-2); margin:0 0 24px; padding:0; border-radius:0; border-bottom:1px solid var(--separator); gap:24px }
-.tab { flex:none; padding:0 4px; min-height:52px; border-radius:0; font-size:14px }
-.tab[aria-selected=true] { background:transparent; box-shadow:inset 0 -3px var(--blue); color:var(--blue) }
-.tab:focus-visible { outline-offset:-4px }
-.section-title,.detail-head h3 { font:400 28px/1.2 var(--display); letter-spacing:-.025em }
-.lede-sm { max-width:85ch; line-height:1.55 }
-.btn,.field,.mono-area { border-radius:9px; font-size:14px }
-.btn { padding:0 17px; box-shadow:none }
-.btn-secondary,.btn-danger { border:1px solid var(--separator) }
-.jump { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0 0 16px }
-.jump button { font:600 13px var(--font); border:0; padding:8px 0; background:none; color:var(--blue); cursor:pointer }
-.jump button:hover { text-decoration:underline }
-.glance { background:#103d34; color:white; padding:20px 0; gap:0; border-radius:16px; grid-template-columns:repeat(3,1fr) }
-.glance-item { border-radius:0; box-shadow:none; padding:0 24px; background:none }
-.glance-item + .glance-item { border-left:1px solid #ffffff30 }
-.glance-label,.glance-sub { color:#c6ddd5; line-height:1.5 }
-.glance-value { font:400 32px/1.3 var(--display); margin:4px 0 }
-.stage-card,.tile,.prompt-list,.editor,.vehicle,.add-source,.settings-list,.focus-box,.codex-card,.banner-sheet { border:1px solid var(--separator) }
-.focus-box,.add-source,.vehicle { background:var(--bg-3); padding:22px; border-radius:14px; margin-bottom:16px }
-.focus-box .section-title,.add-source .section-sub { margin-top:0 }
-.banner-sheet { display:block; overflow-wrap:anywhere }
+body { font-size:14px; line-height:1.5 }
+.wrap { padding-top:0; max-width:1280px }
+header.top { align-items:center; padding:0; min-height:58px; gap:10px; border-bottom:1px solid var(--separator) }
+.brand,h1 { font:600 15px/1.4 var(--font); letter-spacing:-.4px }
+.brand::after { content:"/"; font-weight:400; color:var(--label-3); margin-left:10px }
+h1 { color:var(--label-2); font-weight:400 }
+.nav { margin-left:auto }
+.nav a { background:none; font-size:13px; font-weight:500; color:var(--label-2); border-radius:4px }
+.workspace { display:grid; grid-template-columns:160px minmax(0,1fr); gap:36px; padding-top:28px }
+.tabs { position:sticky; top:20px; flex-direction:column; align-self:start; gap:2px; margin:0; padding:0; background:none; border-radius:0 }
+.tab { flex:none; text-align:left; min-height:38px; padding:0 12px; font-size:14px; font-weight:500; border-radius:5px }
+.tab:hover,.tab[aria-selected=true] { background:var(--fill); color:var(--label) }
+.tab[aria-selected=true] { box-shadow:inset 3px 0 var(--blue); font-weight:650 }
+.tab:focus-visible { outline-offset:-3px }
+.panel { grid-column:2 }
+.section-title,.detail-head h3 { font:630 20px/1.3 var(--font); letter-spacing:-.6px }
+.panel > h2:first-child { font-size:24px }
+.lede-sm,.summary,.desc { font-size:14px; line-height:1.5; max-width:78ch }
+.btn,.field,.mono-area { border-radius:5px; font-size:14px; min-height:38px }
+.btn { padding:0 14px }
+.btn-secondary,.btn-danger,#rescore-button { border:1px solid var(--separator); background:var(--bg-3) }
+#rescore-button { color:var(--label) }
+.btn:hover:not(:disabled) { border-color:var(--label-3) }
+.jump { display:flex; flex-wrap:wrap; gap:0 18px; margin:0 0 16px }
+.jump button,.stage-links button { font:500 13px var(--font); border:0; padding:7px 0; background:none; color:var(--blue); cursor:pointer }
+.jump button:hover,.linkbtn:hover { text-decoration:underline }
+#panel-flow > .toolbar { margin-bottom:4px }
+.glance { display:flex; gap:10px 30px; flex-wrap:wrap; margin:0; padding:12px 0; border-block:1px solid var(--separator) }
+.glance-item { display:flex; gap:8px; align-items:baseline; padding:0; font-size:14px; flex-wrap:wrap }
+.glance-label,.glance-sub { font-size:13px; font-weight:400; color:var(--label-2); margin:0 }
+.glance-value { font:600 14px/1.5 var(--font); margin:0 }
+.pipeline { margin:0; padding:0 }
+.stage + .stage { margin:0 }
+.stage + .stage::before { display:none }
+.stage-card { border-bottom:1px solid var(--separator); padding:14px 0; align-items:start;
+  grid-template-columns:minmax(150px,1.3fr) minmax(0,4fr) 100px; gap:14px }
+.stage-card summary { cursor:pointer; font-size:15px; font-weight:620; letter-spacing:-.3px }
+.stage-card summary::marker { color:var(--label-3); font-size:11px }
+.stage-card details[open] { grid-column:1/-1 }
+.stage-card details[open] + .stats { grid-column:1/3 }
+.summary { margin:8px 0 }
+.pills { display:block; font-size:13px; color:var(--label-2) }
+.stats { display:flex; flex-wrap:wrap; border:none; padding:0; gap:10px 18px }
+.stat { flex:0 0 calc(20% - 15px) }
+.stat:only-child { flex-basis:100% }
+@media(min-width:820px) and (max-width:1080px) { .stat { flex-basis:calc(33.333% - 12px) } }
+.stat dt { line-height:1.35 }
+.stat dd { font-size:15px; font-weight:550; line-height:1.4; overflow-wrap:anywhere }
+.stage-links { display:grid; margin:0 }
+.stage-links button { text-align:right; margin:0; padding:3px 0 }
+.tile { padding:12px 0; border-top:1px solid var(--separator) }
+.focus-box,.add-source,.vehicle,.codex-card,.editor { padding:18px 0; border:0; border-top:1px solid var(--separator); border-radius:0; margin-bottom:12px }
+.focus-box .section-title,.add-source .section-sub { margin:0 0 6px }
+.banner-sheet { display:block; overflow-wrap:anywhere; background:var(--fill); padding:12px 14px; font-size:14px; margin-bottom:14px }
 .banner-sheet::before { display:inline-block; margin:0 8px 0 0 }
 #prompt-text.expanded { min-height:70dvh }
 .prompt-tools { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
 .prompt-tools button { margin:0 }
-.stage-card { padding:20px 24px; grid-template-columns:minmax(0,1fr) auto; align-items:start }
-.stage-card > :is(.stats,.stage-links) { grid-column:1/-1 }
-.num-badge { background:var(--blue-fill); color:white; font-size:15px }
-.pill,.badge,.tag { border-radius:6px }
-.stat dd { font-size:18px; overflow-wrap:anywhere }
-.stats { padding-left:48px }
-.stage-links { margin-left:48px }
-.savebar { top:52px; margin-inline:0; border-radius:10px }
-#settings-form,.setting { scroll-margin-top:120px }
+.savebar { margin-inline:0 }
+#settings-form,.setting { scroll-margin-top:130px }
 .setting:focus-within { background:var(--fill) }
-.prompt-list { position:sticky; top:70px; max-height:calc(100dvh - 90px); overflow:auto; align-self:start }
-.mono-area { line-height:1.65; min-height:360px; padding:16px }
+.setting { padding-inline:8px }
+.prompt-list { position:sticky; top:16px; max-height:calc(100dvh - 40px); overflow:auto; align-self:start; border-top:1px solid var(--separator) }
+.prompt-item { padding:10px; border-bottom:1px solid var(--separator) }
+.prompt-item[aria-current=true] { background:var(--fill); box-shadow:inset 3px 0 var(--blue) }
+.mono-area { line-height:1.65; min-height:360px; padding:14px; background:var(--fill) }
 .filter { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin:12px 0; color:var(--label-2); font-size:13px }
 .filter input { max-width:400px; background:var(--bg-3) }
-.table-wrap { max-height:68vh; scroll-padding-top:50px }
-table { font-size:14px; line-height:1.55 }
-th { position:sticky; top:0; z-index:1; text-transform:uppercase; font-size:10px; letter-spacing:.07em; background:color-mix(in srgb,var(--bg-3) 95%,var(--label)) }
-td { overflow-wrap:anywhere }
-#panel-backups > p:nth-of-type(2), #backups-hold { padding:12px 16px; border-left:3px solid var(--orange); background:color-mix(in srgb,var(--orange) 6%,var(--bg-3)); max-width:none }
-#panel-backups td button { color:var(--red); background:var(--bg-3); border:1px solid var(--separator); border-radius:8px; padding:8px 12px }
+.table-wrap { max-height:70vh; scroll-padding-top:46px; border:0; border-bottom:1px solid var(--separator) }
+table { font-size:13px; line-height:1.5 }
+th { position:sticky; top:0; z-index:1; font-size:12px; letter-spacing:0; background:var(--fill); padding:10px }
+td { overflow-wrap:anywhere; padding:10px }
+.pill,.badge,.tag { border-radius:3px; padding:2px 5px; font-weight:500 }
+#panel-backups > p:nth-of-type(2),#backups-hold { padding-left:12px; border-left:2px solid var(--orange) }
+#panel-backups td button { color:var(--red); background:none; border:1px solid var(--separator); min-height:34px; font-size:13px }
+@media(min-width:820px) {
+  .tabs { border-right:1px solid var(--separator); padding-right:16px }
+  #panel-changes .toolbar { float:right; margin:0 }
+  #panel-changes .table-wrap { clear:both }
+}
 @media(max-width:819px) {
-  .prompt-list { position:static; max-height:260px }
-  .stage-card { grid-template-columns:minmax(0,1fr); padding:16px }
-  .stage-links { margin:0 }
-  .stats { padding-left:0 }
-  .table-wrap { max-height:none; overflow:visible; background:none; border:none }
+  html { scroll-padding-top:60px }
+  .workspace { display:block; padding:0 }
+  .tabs { flex-direction:row; top:0; z-index:10; justify-content:space-between; background:var(--bg-2); margin-bottom:18px; border-bottom:1px solid var(--separator) }
+  .tab { padding:0 2px; font-size:clamp(11px,3.2vw,14px); min-height:46px; border-radius:0 }
+  .tab[aria-selected=true] { box-shadow:inset 0 -2px var(--blue); background:none }
+  .savebar { top:46px; gap:6px }
+  .stage-card { grid-template-columns:minmax(0,1fr) auto; gap:8px }
+  .stage-card .stats { grid-column:1/-1; grid-row:2 }
+  .stage-links { display:flex; flex-wrap:wrap; gap:10px; grid-column:2; grid-row:1 }
+  .stage-card details[open] { grid-column:1/-1 }
+  .stage-card details[open] ~ .stage-links { grid-row:3 }
+  .stat { flex:0 0 calc(33.333% - 12px) }
+  .prompt-list { position:static; max-height:240px }
+  .table-wrap { max-height:none; overflow:visible; border:none }
   .table-wrap table,.table-wrap tbody,.table-wrap tr { display:block; min-width:0; width:100% }
   .table-wrap thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
-  .table-wrap tr { padding:12px 16px; background:var(--bg-3); border:1px solid var(--separator); border-radius:12px; margin-bottom:10px }
-  .table-wrap td:not([colspan]) { display:block; white-space:normal; min-width:0; border:0; text-align:left; padding:5px 0 5px 34%; position:relative }
+  .table-wrap tr { padding:12px 0; border-top:1px solid var(--separator) }
+  .table-wrap td:not([colspan]) { display:block; white-space:normal; min-width:0; border:0; text-align:left; padding:4px 0 4px 34%; position:relative }
   .table-wrap td[data-label]::before { content:attr(data-label); position:absolute; left:0; width:31%; font-size:12px; color:var(--label-2) }
   .table-wrap td:empty { display:none }
   td code,.wrapcell,.link-btn { white-space:normal; overflow-wrap:anywhere; min-width:0 }
@@ -526,19 +564,12 @@ td { overflow-wrap:anywhere }
 @media(max-width:600px) {
   .nav { width:100%; justify-content:space-between }
   .nav a { padding:0 4px }
-  header.top { gap:4px; padding:12px 0 4px }
-  .tabs { gap:0; justify-content:space-between }
-  .tab { font-size:clamp(11px,3.15vw,14px); padding:0 2px }
-  .glance { grid-template-columns:1fr 1fr; padding:14px 0 }
-  .glance-item { padding:0 14px }
-  .glance-item:first-child { grid-column:1/-1; border-bottom:1px solid #ffffff30; margin-bottom:12px; padding-bottom:12px }
-  .glance-item:nth-child(2) { border:none }
-  .glance-value { font-size:25px }
+  header.top { gap:4px 10px; padding-top:12px }
   .field,.mono-area { font-size:16px }
-  .editor,.focus-box,.codex-card,.add-source,.vehicle { padding:14px; min-width:0 }
-  .savebar { gap:6px }
   .savebar .grow { flex-basis:100% }
-  .stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .glance { gap:5px 16px }
+  .glance-item:first-child { width:100% }
+  .stage-links { max-width:115px; justify-content:end; gap:0 }
 }
 </style>
 </head>
@@ -546,23 +577,18 @@ td { overflow-wrap:anywhere }
 <div class="wrap" data-testid="control-room">
 
   <header class="top">
-    <div class="brand">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8.5"/>
-        <path d="M16 16 26 6"/><circle cx="16" cy="16" r="2" fill="currentColor"/>
-        <circle cx="9" cy="21" r="2.3" fill="currentColor" stroke="var(--bg-2)"/>
-      </svg>Founder Radar
-    </div>
+    <div class="brand">Founder Radar</div>
+    <h1>Control room</h1>
     <nav class="nav" aria-label="Pages">
       <a href="/" data-testid="nav-today">Today</a>
       <a href="/kept" data-testid="nav-kept">Kept</a>
       <a href="/dashboard" data-testid="nav-dashboard">Dashboard</a>
     </nav>
   </header>
-  <h1>Control room</h1>
 
   <p class="msg" id="readonly-note" data-testid="readonly-note" hidden></p>
 
+  <main class="workspace">
   <div class="tabs" role="tablist" aria-label="Control room sections" id="tablist">
     <button type="button" role="tab" class="tab" id="tab-flow" aria-controls="panel-flow" data-tab="flow" data-testid="tab-flow" aria-selected="false" tabindex="-1">Flow</button>
     <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings" data-testid="tab-settings" aria-selected="false" tabindex="-1">Settings</button>
@@ -573,8 +599,7 @@ td { overflow-wrap:anywhere }
 
   <!-- ─────────────────────────────────────────────── 1. Flow -->
   <section class="panel" id="panel-flow" role="tabpanel" aria-labelledby="tab-flow" data-testid="panel-flow" hidden>
-    <h2 class="section-title">The daily flow</h2>
-    <p class="lede-sm">The morning run, stage by stage. Scoring (⑥) follows fixed rules: no AI and no network.</p>
+    <h2 class="section-title">Daily run</h2>
 
     <div class="toolbar">
       <div class="meta" id="flow-meta"></div>
@@ -582,7 +607,7 @@ td { overflow-wrap:anywhere }
       <p class="msg toolbar-msg" id="flow-msg" role="status" hidden></p>
     </div>
 
-    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="pipeline">Stages</button><button type="button" class="ro-ok" data-jump="runs-title">Recent runs</button><button type="button" class="ro-ok" data-jump="latest-title">Source results</button><button type="button" class="ro-ok" data-jump="now-title">Right now</button></nav>
+    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="pipeline">Stages</button><button type="button" class="ro-ok" data-jump="runs-title">Recent runs</button><button type="button" class="ro-ok" data-jump="latest-title">Source results</button><button type="button" class="ro-ok" data-jump="now-title">Current totals</button></nav>
     <div id="flow-body"><p class="empty">Loading the flow…</p></div>
   </section>
 
@@ -593,7 +618,7 @@ td { overflow-wrap:anywhere }
 
     <section class="focus-box" id="focus-box" data-testid="focus-box">
       <h2 class="section-title">Fund focus</h2>
-      <p class="lede-sm">Show only one fund's matches on Today, in the morning message and in the Sheet for a few days. Scores don't change, and zero matches is a fine answer. Telegram: <code>/focus outward 7</code>, <code>/clearfocus</code>, <code>/schedule</code>.</p>
+      <p class="lede-sm">Limit Today, the morning message and the Sheet to one fund. Scores stay the same. Telegram: <code>/focus outward 7</code>, <code>/clearfocus</code>, <code>/schedule</code>.</p>
       <p class="focus-now" id="focus-now" data-testid="focus-now">Loading…</p>
       <div class="focus-row">
         <div><label class="field-label" for="focus-fund">Fund</label><select id="focus-fund" class="field"></select></div>
@@ -635,7 +660,7 @@ td { overflow-wrap:anywhere }
     </section>
 
     <h2 class="section-title" id="values-title">Settings</h2>
-    <p class="lede-sm">Change a value, then press Save. Only the rows you changed are saved, and they go to the Google Sheet first.</p>
+    <p class="lede-sm">Save applies only to edited rows.</p>
 
     <div class="settings-group">
     <div class="savebar">
@@ -688,7 +713,7 @@ td { overflow-wrap:anywhere }
     </form>
 
     <h2 class="section-title" id="funds-title">Funds</h2>
-    <p class="lede-sm">Add a fund, or pause one you are not working with. A paused fund stays here and can be turned back on. There is no limit on how many funds you can keep. The fields below are what the matcher uses: stage, cheque, geography, and sectors. Hard rejects stay fixed.</p>
+    <p class="lede-sm">Paused funds stay here until you resume them.</p>
     <form class="add-source" id="add-fund" data-testid="add-fund">
       <h3 class="section-sub">Add a fund</h3>
       <div class="add-source-grid">
@@ -716,7 +741,6 @@ td { overflow-wrap:anywhere }
   <!-- ─────────────────────────────────────────────── 3. Prompts -->
   <section class="panel" id="panel-prompts" role="tabpanel" aria-labelledby="tab-prompts" data-testid="panel-prompts" hidden>
     <h2 class="section-title">Prompts</h2>
-    <p class="lede-sm">The instructions the AI follows. Extraction reads articles. Today QA and the publish check can only block a card, never add or score one.</p>
     <p class="msg" id="prompts-msg" role="status" data-testid="prompts-msg" hidden></p>
 
     <div class="prompts">
@@ -807,7 +831,6 @@ td { overflow-wrap:anywhere }
   <!-- ─────────────────────────────────────────────── 5. Changes -->
   <section class="panel" id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" data-testid="panel-changes" hidden>
     <h2 class="section-title">Changes</h2>
-    <p class="lede-sm">Every change, newest first. Nothing is removed, so you can always see what was done and when.</p>
     <div class="toolbar">
       <div class="meta"></div>
       <button type="button" class="btn btn-secondary ro-ok" id="changes-refresh" data-testid="changes-refresh">Refresh</button>
@@ -824,6 +847,7 @@ td { overflow-wrap:anywhere }
     </div>
   </section>
 
+  </main>
 </div>
 
 <script>
@@ -900,11 +924,6 @@ function todayQaMessage(d) {
   function cap(s) {
     return String(s || '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); });
   }
-  function pill(on, label, offLabel, cls) {
-    return on ? '<span class="pill ' + cls + '">' + esc(label) + '</span>'
-              : '<span class="pill p-off">' + esc(offLabel) + '</span>';
-  }
-
   /** Shows a message in a status element. Text only, never HTML. */
   function notify(el, text, kind) {
     el.className = 'msg' + (kind ? ' ' + kind : '');
@@ -1004,23 +1023,18 @@ function todayQaMessage(d) {
       }).join('');
       var links = '';
       if (settings.length) {
-        links += '<button type="button" class="linkbtn" data-action="tune" data-stage="' + esc(s.id) + '">Tune settings →</button>';
+        links += '<button type="button" class="linkbtn" data-action="tune" data-stage="' + esc(s.id) + '">Settings</button>';
       }
       prompts.forEach(function (k) {
-        links += '<button type="button" class="linkbtn" data-action="prompt" data-key="' + esc(k) + '">Edit prompt →</button>';
+        links += '<button type="button" class="linkbtn" data-action="prompt" data-key="' + esc(k) + '">Edit prompt</button>';
       });
       return '<li class="stage" data-testid="stage-' + esc(s.id) + '">' +
         '<div class="stage-card">' +
-          '<div class="stage-head">' +
-            '<span class="num-badge" aria-hidden="true">' + esc(s.num) + '</span>' +
-            '<div><h3 class="stage-name">' + esc(s.name) + '</h3>' +
-            '<p class="summary">' + esc(s.summary) + '</p></div>' +
-          '</div>' +
-          '<div class="pills">' +
-            pill(s.ai, 'AI', 'No AI', 'p-ai') +
-            pill(s.network, 'Network', 'No network', 'p-net') +
-            pill(s.deterministic, 'Repeatable', 'Varies', 'p-det') +
-          '</div>' +
+          '<details><summary>' + esc(s.name) + '</summary>' +
+          '<p class="summary">' + esc(s.summary) + '</p>' +
+          '<div class="pills">' + [s.ai ? 'Uses AI' : 'No AI',
+            s.network ? 'Network access' : 'Offline',
+            s.deterministic ? 'Repeatable' : 'Results vary'].join(' · ') + '</div></details>' +
           (stats ? '<dl class="stats">' + stats + '</dl>' : '') +
           (links ? '<div class="stage-links">' + links + '</div>' : '') +
         '</div>' +
@@ -1071,10 +1085,8 @@ function todayQaMessage(d) {
     var glance =
       glanceItem('Latest run', latest ? cap(fmtVal(latest.status)) : 'None yet',
         latest ? fmtDate(latest.started_at) : 'The first morning run will show here') +
-      glanceItem('In the morning list', fmtVal(shortlisted === undefined ? 0 : shortlisted),
-        'Companies on the shortlist') +
-      glanceItem('Passed Today QA', fmtVal(passed === undefined ? 0 : passed),
-        'Checks passed today');
+      glanceItem('Shortlist tier', fmtVal(shortlisted === undefined ? 0 : shortlisted)) +
+      glanceItem('Passed Today QA', fmtVal(passed === undefined ? 0 : passed));
 
     $('flow-body').innerHTML =
       '<div class="glance" data-testid="flow-glance">' + glance + '</div>' +
@@ -1095,14 +1107,14 @@ function todayQaMessage(d) {
         '<th scope="col">Duration</th><th scope="col">Error</th>' +
       '</tr></thead><tbody>' + sources + '</tbody></table></div>' +
 
-      '<h2 class="section-title" id="now-title">Right now</h2>' +
+      '<h2 class="section-title" id="now-title">Current totals</h2>' +
       '<div class="tiles">' + tiles + '</div>';
   }
 
   function glanceItem(label, value, sub) {
     return '<div class="glance-item"><span class="glance-label">' + esc(label) + '</span>' +
       '<span class="glance-value">' + esc(value) + '</span>' +
-      '<span class="glance-sub">' + esc(sub) + '</span></div>';
+      (sub ? '<span class="glance-sub">' + esc(sub) + '</span>' : '') + '</div>';
   }
 
   function tile(title, inner) {
@@ -1128,7 +1140,7 @@ function todayQaMessage(d) {
     }
   }
 
-  /** "Tune settings →": remember which keys to light up, then open Settings. */
+  /** "Settings": remember which keys to light up, then open Settings. */
   function tune(stageId) {
     var stages = (state.flow && state.flow.stages) || [];
     var st = stages.filter(function (s) { return s.id === stageId; })[0];
@@ -2155,8 +2167,8 @@ function todayQaMessage(d) {
   $('tablist').addEventListener('keydown', function (e) {
     var i = TABS.indexOf(state.tab);
     var j = -1;
-    if (e.key === 'ArrowRight') j = (i + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') j = (i - 1 + TABS.length) % TABS.length;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i - 1 + TABS.length) % TABS.length;
     else if (e.key === 'Home') j = 0;
     else if (e.key === 'End') j = TABS.length - 1;
     if (j < 0) return;
@@ -2333,6 +2345,12 @@ function todayQaMessage(d) {
     $('flow-body').querySelectorAll('table').forEach(labelTable);
   }).observe($('flow-body'), {childList:true});
 
+  var rail = window.matchMedia('(min-width:820px)');
+  function orientTabs() {
+    $('tablist').setAttribute('aria-orientation', rail.matches ? 'vertical' : 'horizontal');
+  }
+  rail.addEventListener('change', orientTabs);
+  orientTabs();
   var start = tabFromHash();
   if (location.hash !== '#' + start) history.replaceState(null, '', '#' + start);
   activate(start);
