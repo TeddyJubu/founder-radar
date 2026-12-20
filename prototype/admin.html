@@ -447,15 +447,111 @@ td .empty { padding: var(--s4) 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
+/* Control room */
+:root {
+  --blue:#14634f; --blue-fill:#135342; --green:#17674b;
+  --bg-2:#f6f6f1; --label:#142d27; --separator:#183f3221;
+  --display:Georgia,"Bitstream Charter","Times New Roman",serif;
+  --lift:0 3px 12px #18372906;
+}
+@media(prefers-color-scheme:dark) {
+  :root { --blue:#88d7b9; --green:#88d7b9; --bg-2:#101815; --bg-3:#18231f; --label:#f1f5ef; --separator:#ffffff24 }
+}
+html { scroll-padding-top:78px }
+.wrap { max-width:1160px; padding-top:0 }
+header.top { min-height:76px; align-items:center; justify-content:space-between; border-bottom:1px solid var(--separator); padding:12px 0 }
+.brand { display:flex; align-items:center; gap:10px; font-weight:650; letter-spacing:-.55px }
+.brand svg { color:var(--blue) }
+.nav a { background:none; box-shadow:none; color:var(--label-2); font-size:14px; font-weight:500 }
+h1 { margin:24px 0 12px; font:400 clamp(36px,4vw,50px)/1.1 var(--display); letter-spacing:-.045em }
+.tabs { position:sticky; top:0; z-index:10; background:var(--bg-2); margin:0 0 24px; padding:0; border-radius:0; border-bottom:1px solid var(--separator); gap:24px }
+.tab { flex:none; padding:0 4px; min-height:52px; border-radius:0; font-size:14px }
+.tab[aria-selected=true] { background:transparent; box-shadow:inset 0 -3px var(--blue); color:var(--blue) }
+.tab:focus-visible { outline-offset:-4px }
+.section-title,.detail-head h3 { font:400 28px/1.2 var(--display); letter-spacing:-.025em }
+.lede-sm { max-width:85ch; line-height:1.55 }
+.btn,.field,.mono-area { border-radius:9px; font-size:14px }
+.btn { padding:0 17px; box-shadow:none }
+.btn-secondary,.btn-danger { border:1px solid var(--separator) }
+.jump { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0 0 16px }
+.jump button { font:600 13px var(--font); border:0; padding:8px 0; background:none; color:var(--blue); cursor:pointer }
+.jump button:hover { text-decoration:underline }
+.glance { background:#103d34; color:white; padding:20px 0; gap:0; border-radius:16px; grid-template-columns:repeat(3,1fr) }
+.glance-item { border-radius:0; box-shadow:none; padding:0 24px; background:none }
+.glance-item + .glance-item { border-left:1px solid #ffffff30 }
+.glance-label,.glance-sub { color:#c6ddd5; line-height:1.5 }
+.glance-value { font:400 32px/1.3 var(--display); margin:4px 0 }
+.stage-card,.tile,.prompt-list,.editor,.vehicle,.add-source,.settings-list,.focus-box,.codex-card,.banner-sheet { border:1px solid var(--separator) }
+.focus-box,.add-source,.vehicle { background:var(--bg-3); padding:22px; border-radius:14px; margin-bottom:16px }
+.focus-box .section-title,.add-source .section-sub { margin-top:0 }
+.banner-sheet { display:block; overflow-wrap:anywhere }
+.banner-sheet::before { display:inline-block; margin:0 8px 0 0 }
+#prompt-text.expanded { min-height:70dvh }
+.prompt-tools { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.prompt-tools button { margin:0 }
+.stage-card { padding:20px 24px; grid-template-columns:minmax(0,1fr) auto; align-items:start }
+.stage-card > :is(.stats,.stage-links) { grid-column:1/-1 }
+.num-badge { background:var(--blue-fill); color:white; font-size:15px }
+.pill,.badge,.tag { border-radius:6px }
+.stat dd { font-size:18px; overflow-wrap:anywhere }
+.stats { padding-left:48px }
+.stage-links { margin-left:48px }
+.savebar { top:52px; margin-inline:0; border-radius:10px }
+#settings-form,.setting { scroll-margin-top:120px }
+.setting:focus-within { background:var(--fill) }
+.prompt-list { position:sticky; top:70px; max-height:calc(100dvh - 90px); overflow:auto; align-self:start }
+.mono-area { line-height:1.65; min-height:360px; padding:16px }
+.filter { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin:12px 0; color:var(--label-2); font-size:13px }
+.filter input { max-width:400px; background:var(--bg-3) }
+.table-wrap { max-height:68vh; scroll-padding-top:50px }
+table { font-size:14px; line-height:1.55 }
+th { position:sticky; top:0; z-index:1; text-transform:uppercase; font-size:10px; letter-spacing:.07em; background:color-mix(in srgb,var(--bg-3) 95%,var(--label)) }
+td { overflow-wrap:anywhere }
+#panel-backups > p:nth-of-type(2), #backups-hold { padding:12px 16px; border-left:3px solid var(--orange); background:color-mix(in srgb,var(--orange) 6%,var(--bg-3)); max-width:none }
+#panel-backups td button { color:var(--red); background:var(--bg-3); border:1px solid var(--separator); border-radius:8px; padding:8px 12px }
+@media(max-width:819px) {
+  .prompt-list { position:static; max-height:260px }
+  .stage-card { grid-template-columns:minmax(0,1fr); padding:16px }
+  .stage-links { margin:0 }
+  .stats { padding-left:0 }
+  .table-wrap { max-height:none; overflow:visible; background:none; border:none }
+  .table-wrap table,.table-wrap tbody,.table-wrap tr { display:block; min-width:0; width:100% }
+  .table-wrap thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .table-wrap tr { padding:12px 16px; background:var(--bg-3); border:1px solid var(--separator); border-radius:12px; margin-bottom:10px }
+  .table-wrap td:not([colspan]) { display:block; white-space:normal; min-width:0; border:0; text-align:left; padding:5px 0 5px 34%; position:relative }
+  .table-wrap td[data-label]::before { content:attr(data-label); position:absolute; left:0; width:31%; font-size:12px; color:var(--label-2) }
+  .table-wrap td:empty { display:none }
+  td code,.wrapcell,.link-btn { white-space:normal; overflow-wrap:anywhere; min-width:0 }
+}
+@media(max-width:600px) {
+  .nav { width:100%; justify-content:space-between }
+  .nav a { padding:0 4px }
+  header.top { gap:4px; padding:12px 0 4px }
+  .tabs { gap:0; justify-content:space-between }
+  .tab { font-size:clamp(11px,3.15vw,14px); padding:0 2px }
+  .glance { grid-template-columns:1fr 1fr; padding:14px 0 }
+  .glance-item { padding:0 14px }
+  .glance-item:first-child { grid-column:1/-1; border-bottom:1px solid #ffffff30; margin-bottom:12px; padding-bottom:12px }
+  .glance-item:nth-child(2) { border:none }
+  .glance-value { font-size:25px }
+  .field,.mono-area { font-size:16px }
+  .editor,.focus-box,.codex-card,.add-source,.vehicle { padding:14px; min-width:0 }
+  .savebar { gap:6px }
+  .savebar .grow { flex-basis:100% }
+  .stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
 </style>
 </head>
 <body>
 <div class="wrap" data-testid="control-room">
 
   <header class="top">
-    <div class="top-title">
-      <h1>Control room</h1>
-      <p class="top-sub">See what the morning run did, change settings safely, and review the AI prompts. Every change is logged.</p>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8.5"/>
+        <path d="M16 16 26 6"/><circle cx="16" cy="16" r="2" fill="currentColor"/>
+        <circle cx="9" cy="21" r="2.3" fill="currentColor" stroke="var(--bg-2)"/>
+      </svg>Founder Radar
     </div>
     <nav class="nav" aria-label="Pages">
       <a href="/" data-testid="nav-today">Today</a>
@@ -463,6 +559,7 @@ td .empty { padding: var(--s4) 0; }
       <a href="/dashboard" data-testid="nav-dashboard">Dashboard</a>
     </nav>
   </header>
+  <h1>Control room</h1>
 
   <p class="msg" id="readonly-note" data-testid="readonly-note" hidden></p>
 
@@ -485,11 +582,13 @@ td .empty { padding: var(--s4) 0; }
       <p class="msg toolbar-msg" id="flow-msg" role="status" hidden></p>
     </div>
 
+    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="pipeline">Stages</button><button type="button" class="ro-ok" data-jump="runs-title">Recent runs</button><button type="button" class="ro-ok" data-jump="latest-title">Source results</button><button type="button" class="ro-ok" data-jump="now-title">Right now</button></nav>
     <div id="flow-body"><p class="empty">Loading the flow…</p></div>
   </section>
 
   <!-- ─────────────────────────────────────────────── 2. Settings -->
   <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" data-testid="panel-settings" hidden>
+    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="focus-box">Fund focus</button><button type="button" class="ro-ok" data-jump="codex-card">AI connection</button><button type="button" class="ro-ok" data-jump="values-title">Settings</button><button type="button" class="ro-ok" data-jump="sources-title">Sources</button><button type="button" class="ro-ok" data-jump="add-source">Add source</button><button type="button" class="ro-ok" data-jump="funds-title">Funds</button></nav>
     <div id="sheet-banner" class="banner-sheet" role="status" hidden></div>
 
     <section class="focus-box" id="focus-box" data-testid="focus-box">
@@ -535,9 +634,10 @@ td .empty { padding: var(--s4) 0; }
       <p class="msg err" id="codex-error" role="alert" hidden data-testid="codex-error"></p>
     </section>
 
-    <h2 class="section-title">Settings</h2>
+    <h2 class="section-title" id="values-title">Settings</h2>
     <p class="lede-sm">Change a value, then press Save. Only the rows you changed are saved, and they go to the Google Sheet first.</p>
 
+    <div class="settings-group">
     <div class="savebar">
       <div class="grow">
         <label class="field-label" for="settings-note">Note (optional)</label>
@@ -553,7 +653,8 @@ td .empty { padding: var(--s4) 0; }
       <p class="empty">Loading settings…</p>
     </div>
 
-    <h2 class="section-title">Sources</h2>
+    </div>
+    <h2 class="section-title" id="sources-title">Sources</h2>
     <p class="lede-sm">Turn a source on or off, choose which funds it feeds (blank means every fund), or add a public page or feed. You will be asked to confirm each change.</p>
     <div class="table-wrap">
       <table class="sources-table">
@@ -586,7 +687,7 @@ td .empty { padding: var(--s4) 0; }
       <button type="submit" class="btn" id="src-add" data-testid="source-add">Add source</button>
     </form>
 
-    <h2 class="section-title">Funds</h2>
+    <h2 class="section-title" id="funds-title">Funds</h2>
     <p class="lede-sm">Add a fund, or pause one you are not working with. A paused fund stays here and can be turned back on. There is no limit on how many funds you can keep. The fields below are what the matcher uses: stage, cheque, geography, and sectors. Hard rejects stay fixed.</p>
     <form class="add-source" id="add-fund" data-testid="add-fund">
       <h3 class="section-sub">Add a fund</h3>
@@ -622,7 +723,7 @@ td .empty { padding: var(--s4) 0; }
       <ul class="prompt-list" id="prompt-list" aria-label="Prompts"></ul>
 
       <div class="editor">
-        <p class="empty" id="prompt-empty">Pick a prompt on the left to read or edit it.</p>
+        <p class="empty" id="prompt-empty">Pick a prompt to read or edit it.</p>
 
         <div id="prompt-detail" hidden>
           <div class="detail-head">
@@ -637,7 +738,10 @@ td .empty { padding: var(--s4) 0; }
           <div class="effect"><strong>What saving does</strong><span id="pd-effect"></span></div>
           <div class="warn" data-testid="prompt-warning">Saving starts a new prompt version. The next run re-reads articles and re-checks Today cards with it.</div>
 
-          <label class="field-label" for="prompt-text">Prompt text</label>
+          <div class="prompt-tools">
+            <label class="field-label" for="prompt-text">Prompt text</label>
+            <button type="button" id="expand-editor" class="linkbtn ro-ok" aria-controls="prompt-text" aria-expanded="false">Expand editor</button>
+          </div>
           <textarea id="prompt-text" class="mono-area" data-testid="prompt-text" spellcheck="false"></textarea>
 
           <div class="note-row">
@@ -855,6 +959,7 @@ function todayQaMessage(d) {
     else location.hash = name;   // fires hashchange -> activate
   }
   function activate(name) {
+    if (state.tab !== name) window.scrollTo(0, 0);
     state.tab = name;
     TABS.forEach(function (t) {
       var on = t === name;
@@ -974,23 +1079,23 @@ function todayQaMessage(d) {
     $('flow-body').innerHTML =
       '<div class="glance" data-testid="flow-glance">' + glance + '</div>' +
       (stageHtml
-        ? '<ol class="pipeline" data-testid="pipeline">' + stageHtml + '</ol>'
+        ? '<ol id="pipeline" class="pipeline" data-testid="pipeline">' + stageHtml + '</ol>'
         : '<p class="empty">No stages reported.</p>') +
 
-      '<h2 class="section-title">Recent runs</h2>' +
+      '<h2 class="section-title" id="runs-title">Recent runs</h2>' +
       '<div class="table-wrap"><table class="runs-table"><thead><tr>' +
         '<th scope="col">Started</th><th scope="col">Mode</th><th scope="col">Status</th>' +
         '<th scope="col">Fetched</th><th scope="col">Extracted</th><th scope="col">New</th>' +
         '<th scope="col">Shortlisted</th><th scope="col">Duration</th>' +
       '</tr></thead><tbody>' + runs + '</tbody></table></div>' +
 
-      '<h2 class="section-title">Sources in latest run</h2>' +
+      '<h2 class="section-title" id="latest-title">Sources in latest run</h2>' +
       '<div class="table-wrap"><table class="src-table"><thead><tr>' +
         '<th scope="col">Source</th><th scope="col">Status</th><th scope="col">Items</th>' +
         '<th scope="col">Duration</th><th scope="col">Error</th>' +
       '</tr></thead><tbody>' + sources + '</tbody></table></div>' +
 
-      '<h2 class="section-title">Right now</h2>' +
+      '<h2 class="section-title" id="now-title">Right now</h2>' +
       '<div class="tiles">' + tiles + '</div>';
   }
 
@@ -1027,6 +1132,7 @@ function todayQaMessage(d) {
   function tune(stageId) {
     var stages = (state.flow && state.flow.stages) || [];
     var st = stages.filter(function (s) { return s.id === stageId; })[0];
+    clearFilter('settings-form');
     state.highlight = new Set((st && st.settings) || []);
     state.highlightFresh = true;
     setTab('settings');
@@ -1204,6 +1310,7 @@ function todayQaMessage(d) {
           unknown.push(key + ': ' + errs[key]);
         }
       });
+      clearFilter('settings-form');
       var text = (e.message || 'Invalid settings') + '. Fix the highlighted ' +
         (shown === 1 ? 'row' : 'rows') + ' and save again.';
       if (unknown.length) text += ' ' + unknown.join('; ');
@@ -1931,7 +2038,7 @@ function todayQaMessage(d) {
           '<td class="nowrap">' + esc(c.date) + '</td>' +
           '<td class="wrapcell">' + esc(c.subject) + '</td>' +
           '<td>' + (c.current ? '<span class="muted">—</span>' :
-            '<button type="button" class="btn" data-action="rollback-code" data-sha="' + esc(c.sha) + '" data-short="' + esc(c.short) + '" data-testid="rollback-' + esc(c.short) + '">Run this</button>') +
+            '<button type="button" class="btn" data-action="rollback-code" data-sha="' + esc(c.sha) + '" data-short="' + esc(c.short) + '" data-testid="rollback-' + esc(c.short) + '">Run this version</button>') +
           '</td>' +
         '</tr>';
       }).join('') : '<tr><td colspan="4" class="empty">No commit history available.</td></tr>';
@@ -2138,6 +2245,93 @@ function todayQaMessage(d) {
       ' — you can see everything here, but only an admin can change it.';
     note.hidden = false;
   }).catch(function () { /* no role endpoint — the proxy still enforces */ });
+
+  // Filter rendered rows in place so edits survive searches and refreshes.
+  var filters = new Map();
+  function clearFilter(id) {
+    var field = filters.get(id);
+    if (field) {
+      field.value = '';
+      field.dispatchEvent(new Event('input'));
+    }
+  }
+
+  function addFilter(id, placeholder) {
+    var container = $(id);
+    var target = container.closest('.table-wrap') || container;
+    var bar = document.createElement('div');
+    bar.className = 'filter';
+    var input = document.createElement('input');
+    input.type = 'search';
+    input.placeholder = placeholder;
+    input.className = 'field';
+    input.setAttribute('aria-label', placeholder);
+    input.setAttribute('aria-controls', id);
+    var count = document.createElement('span');
+    count.setAttribute('role', 'status');
+    bar.append(input, count);
+    target.before(bar);
+    filters.set(id, input);
+    function apply() {
+      var term = input.value.trim().toLowerCase();
+      var shown = 0;
+      var rows = Array.from(container.children);
+      if (rows.length === 1 && rows[0].querySelector('[colspan]')) {
+        count.textContent = '';
+        return;
+      }
+      rows.forEach(function (row) {
+        var cells = row.cells ? Array.from(row.cells) : [row.querySelector('.setting-meta') || row];
+        row.hidden = !!term && !cells.some(function (cell) {
+          return cell.textContent.toLowerCase().includes(term) ||
+            Array.from(cell.querySelectorAll('[title]')).some(function (el) {
+              return el.title.toLowerCase().includes(term);
+            });
+        });
+        if (!row.hidden) shown++;
+      });
+      count.textContent = !term ? '' : shown ? shown + ' of ' + rows.length : 'No matches. Clear the search to see all rows.';
+    }
+    input.addEventListener('input', apply);
+    new MutationObserver(apply).observe(container, {childList:true});
+  }
+  $('expand-editor').onclick = function () {
+    var expanded = $('prompt-text').classList.toggle('expanded');
+    this.setAttribute('aria-expanded', String(expanded));
+    this.textContent = expanded ? 'Shrink editor' : 'Expand editor';
+    this.parentElement.scrollIntoView({block:'start'});
+  };
+  addFilter('backups-db-body', 'Find a snapshot by date or filename');
+  addFilter('backups-code-body', 'Find a commit by date, ID or subject');
+  addFilter('settings-form', 'Search settings by name or description');
+  addFilter('sources-body', 'Search sources or funds');
+  addFilter('changes-body', 'Search changes, values or notes');
+
+  document.querySelectorAll('[data-jump]').forEach(function (button) {
+    button.onclick = function () {
+      var target = $(button.dataset.jump);
+      if (!target) return;
+      target.tabIndex = -1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start'});
+    };
+  });
+
+  // Keep mobile labels aligned with the server-backed table headings.
+  function labelTable(table) {
+    var labels = Array.from(table.tHead.rows[0].cells, function (th) { return th.textContent.trim(); });
+    Array.from(table.tBodies[0].rows).forEach(function (row) {
+      Array.from(row.cells).forEach(function (cell, i) {
+        if (cell.colSpan === 1 && labels[i]) cell.dataset.label = labels[i];
+      });
+    });
+  }
+  document.querySelectorAll('.table-wrap table').forEach(function (table) {
+    new MutationObserver(function () { labelTable(table); }).observe(table.tBodies[0], {childList:true});
+  });
+  new MutationObserver(function () {
+    $('flow-body').querySelectorAll('table').forEach(labelTable);
+  }).observe($('flow-body'), {childList:true});
 
   var start = tabFromHash();
   if (location.hash !== '#' + start) history.replaceState(null, '', '#' + start);
