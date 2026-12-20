@@ -1024,10 +1024,11 @@ def render_calendar(conn: sqlite3.Connection, year: int, month: int,
     title = date(year, month, 1).strftime("%B %Y")
     return (
         f"<div class='cal-head'>"
-        f"<a class='cal-nav' data-testid='cal-prev' "
+        f"<a class='cal-nav' aria-label='Previous month' data-testid='cal-prev' "
         f"href='/dashboard?m={prev_m.strftime('%Y-%m')}'>←</a>"
         f"<h2 data-testid='cal-title'>{escape(title)}</h2>"
-        f"<a class='cal-nav' data-testid='cal-next' "
+        "<a class='current' href='/dashboard'>This month</a>"
+        f"<a class='cal-nav' aria-label='Next month' data-testid='cal-next' "
         f"href='/dashboard?m={next_m.strftime('%Y-%m')}'>→</a></div>"
         f"<div class='cal-grid' data-testid='calendar'>{head}{''.join(cells)}</div>")
 
@@ -1093,15 +1094,15 @@ def render_kept_table(conn: sqlite3.Connection) -> str:
         body.append(
             f'<tr data-testid="kept-table-row" data-company-id="{escape(c["company_id"])}" '
             f'data-verdict="{escape(c["verdict"])}">'
-            f'<td class="nm">{escape(c["name"])}'
+            f'<td data-label="Company" class="nm">{escape(c["name"])}'
             f'<span class="sub">{escape(c["one_liner"] or "")}</span></td>'
-            f'<td><span class="pill v-{escape(c["verdict"].replace(" ", "-"))}">'
+            f'<td data-label="Verdict"><span class="pill v-{escape(c["verdict"].replace(" ", "-"))}">'
             f'{escape(c["verdict"])}</span></td>'
-            f'<td class="dt">{escape(c["decided"])}</td>'
-            f'<td class="dt">{escape(c["found"])}</td>'
-            f'<td class="dt">{escape(c["incorporated"]) or "—"}</td>'
-            f'<td class="sig">{sigs}</td>'
-            f'<td>{srcs}</td></tr>')
+            f'<td data-label="Decided" class="dt">{escape(c["decided"])}</td>'
+            f'<td data-label="Found" class="dt">{escape(c["found"])}</td>'
+            f'<td data-label="Incorporated" class="dt">{escape(c["incorporated"]) or "—"}</td>'
+            f'<td data-label="Signals" class="sig">{sigs}</td>'
+            f'<td data-label="Source">{srcs}</td></tr>')
 
     return (
         '<table data-testid="kept-table"><thead><tr>'

@@ -2,9 +2,7 @@
 <!--
   Calendar of everything dated, and the table of what has been kept.
   Server-rendered: `render_calendar` and `render_kept_table` in server.py
-  replace the placeholders. No JavaScript, for the same reason as /kept and the
-  onboarding fund rules — month navigation is a link, which the browser already
-  does well.
+  replace the placeholders. Filtering and day selection enhance the static view.
 -->
 <html lang="en-GB">
 <head>
@@ -59,32 +57,91 @@ section > h2 { font-size: var(--title3); line-height: var(--title3-lh); margin: 
   font-size: var(--caption); color: var(--label-3); text-transform: uppercase;
   letter-spacing: 0.04em; padding: 0 0 4px 6px;
 }
-.cal-day {
-  min-height: 78px; padding: 6px; border-radius: var(--r-control);
-  background: var(--bg-3); border: 0.5px solid var(--separator); box-shadow: var(--lift);
-  display: flex; flex-direction: column; gap: 3px; min-width: 0;
+[hidden] { display:none !important }
+.wrap { max-width:1160px; padding-top:20px }
+.nav a { box-shadow:none; background:transparent; color:var(--label-2); border-radius:8px }
+.nav a:first-child { background:var(--blue-fill); color:white }
+.activity { display:grid; grid-template-columns:minmax(0,1fr) 290px; gap:28px; padding:24px;
+  border:1px solid var(--separator); border-radius:18px; background:var(--bg-3); box-shadow:var(--shadow-card); margin-top:20px }
+.cal-head h2 { font-size:21px; margin-right:auto }
+.cal-nav { width:42px; height:42px; border-radius:10px; font-size:19px }
+.cal-nav:first-child { order:1 }
+.cal-nav:last-child { order:2 }
+.current { color:var(--blue); font-size:14px; text-decoration:none; padding:10px 0 }
+.cal-dow { text-align:center; padding:6px 0; color:var(--label-2) }
+.cal-day { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; align-content:center;
+  min-height:54px; gap:3px; background:var(--bg-2); border-radius:8px; font-size:15px; font-variant-numeric:tabular-nums }
+.cal-n { width:100%; text-align:center; line-height:22px }
+.cal-day.out { background:transparent; color:var(--label-3); opacity:.6 }
+.cal-day.has-kept { background:color-mix(in srgb,var(--green) 14%,var(--bg-3)) }
+.cal-day.today { box-shadow:inset 0 0 0 2px var(--blue); color:var(--blue); font-weight:700 }
+.cal-day[role] { cursor:pointer }
+.cal-day[role]:hover { box-shadow:inset 0 0 0 1px var(--blue) }
+.cal-day[aria-pressed=true] { background:var(--blue-fill); color:white }
+.m { font-size:0; height:6px; width:6px; border-radius:50%; outline:1px solid #ffffff66 }
+.m-found { background:var(--blue) }
+.m-incorporated { background:var(--orange) }
+.m-signal { background:var(--label) }
+.m-decided { background:var(--green) }
+aside { background:var(--bg-2); border-radius:12px; padding:22px; font-size:14px }
+.eyebrow { text-transform:uppercase; letter-spacing:.12em; font-size:11px; color:var(--blue); font-weight:700 }
+h2 { margin:4px 0; font-size:21px; letter-spacing:-.025em }
+dl { display:grid; grid-template-columns:1fr auto; align-items:center; margin:12px 0 }
+dt,dd { margin:0; line-height:48px; border-bottom:1px solid var(--separator) }
+dd { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; text-align:right }
+small,#results,#tip { color:var(--label-2); line-height:1.45 }
+small { display:block; font-size:12px }
+.toolbar,form { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.toolbar { justify-content:space-between }
+input,select,button { font:inherit; font-size:14px; color:inherit; background:var(--bg-3); border:1px solid var(--separator); border-radius:9px; padding:0 12px; min-height:42px }
+input { width:265px }
+button { color:var(--blue); cursor:pointer }
+button:hover { border-color:var(--blue) }
+#results { font-size:14px; margin:6px 0 14px }
+#account { padding-top:20px; border-top:1px solid var(--separator) }
+td { overflow-wrap:anywhere }
+td.dt { white-space:nowrap }
+@media(max-width:900px) {
+  .activity { grid-template-columns:1fr; padding:14px; gap:16px }
+  aside { padding:14px }
+  dl { grid-template-columns:1fr auto 1fr auto; gap:0 8px }
+  dt,dd { line-height:36px; font-size:13px }
+  dd { font-size:16px }
+  dt:nth-child(4n+3) { padding-left:8px }
+  .nav { margin:0; gap:2px; width:100%; justify-content:space-between }
+  header { position:relative; gap:8px; padding-bottom:10px }
+  .nav a[href="#account"] { position:absolute; top:0; right:0 }
+  .nav a { min-height:42px }
+  .nav a { font-size:13px; padding:0 7px }
+  form,input { width:100% }
+  select { flex:1 }
+  #history table:not([hidden]),tbody, #history tr:not([hidden]) { display:block; min-width:0 }
+  #history thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  tbody tr { padding:16px; border-bottom:1px solid var(--separator) }
+  tbody td { display:grid; grid-template-columns:100px 1fr; padding:4px 0; border:none; white-space:normal }
+  td:not(.nm)::before { content:attr(data-label); color:var(--label-2); font-size:13px; grid-row:1 / span 1 }
+  td.nm { display:block; font-size:17px; margin-bottom:8px }
+  td > * { grid-column:2; justify-self:start }
+  td.sig { display:block }
+  td.sig::before { display:block }
 }
-.cal-day.out { opacity: 0.32; }
-.cal-day.today { border-color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); }
-/* A day containing something Aryan kept is the one worth finding again. */
-.cal-day.has-kept { background: color-mix(in srgb, var(--green) 12%, var(--bg-3)); }
-.cal-n { font-size: var(--caption); color: var(--label-3); font-variant-numeric: tabular-nums; }
-
-.m {
-  display: flex; align-items: baseline; gap: 4px; min-width: 0;
-  font-size: var(--caption); line-height: 1.25; font-variant-numeric: tabular-nums;
-  border-radius: 5px; padding: 1px 4px; color: var(--label);
+@media(max-width:520px) {
+  .cal-head { gap:6px }
+  .cal-head h2 { font-size:16px }
+  .cal-nav { width:36px }
+  .current { font-size:12px }
+  .cal-grid { gap:3px }
+  .cal-day { min-height:46px }
+  .m { width:5px; height:5px }
+  .activity { padding:10px }
+  aside { padding:10px }
+  dl { grid-template-columns:1fr auto; column-gap:0 }
+  dt:nth-child(4n+3) { padding-left:0 }
+  input,select { font-size:16px }
 }
-.m i { font-style: normal; opacity: 0.75; overflow: hidden; text-overflow: ellipsis;
-       white-space: nowrap; }
-.m-found        { background: color-mix(in srgb, var(--blue) 20%, transparent); }
-.m-incorporated { background: color-mix(in srgb, var(--orange) 22%, transparent); }
-.m-signal       { background: color-mix(in srgb, var(--label) 12%, transparent); }
-.m-decided      { background: color-mix(in srgb, var(--green) 24%, transparent); }
-
 .legend { display: flex; flex-wrap: wrap; gap: var(--s4); margin-top: var(--s3);
           font-size: var(--caption); color: var(--label-2); }
-.legend span::before {
+.legend span::before, dt::before {
   content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px;
   margin-right: 5px; vertical-align: -1px;
 }
@@ -126,27 +183,174 @@ td.dt, td.sig { font-variant-numeric: tabular-nums; color: var(--label-2); font-
 
 @media (max-width: 720px) {
   .wrap { padding: var(--s5) var(--s4) var(--s7); }
-  .cal-day { min-height: 58px; }
-  .m i { display: none; }
+
+
   table { min-width: 640px; font-size: var(--footnote); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; }
 }
+/* Dashboard palette and type */
+:root {
+  --blue:#14634f; --blue-fill:#135342; --green:#17674b;
+  --bg-2:#f6f6f1; --label:#142d27; --separator:#183f321c;
+  --display:Georgia,"Bitstream Charter","Times New Roman",serif;
+  --found:#427cbb; --inc:#c68730; --signal:#9267b8; --decision:#178367;
+}
+@media(prefers-color-scheme:dark) {
+  :root { --blue:#88d7b9; --green:#88d7b9; --bg-2:#101815; --bg-3:#18231f;
+    --label:#f1f5ef; --separator:#ffffff24; --decision:#6ed8ad; --found:#86baff }
+}
+.wrap { padding-top:0 }
+header { min-height:76px; padding:0 }
+.brand { display:flex; gap:10px; align-items:center; font-size:17px; font-weight:650; letter-spacing:-.55px }
+.brand svg { color:var(--blue) }
+.nav a,.nav a:first-child { background:transparent; color:var(--label-2); font-size:14px; font-weight:500 }
+.nav a:hover,.nav a:first-child:hover { color:var(--blue); background:var(--fill) }
+.nav a:last-child { border:1px solid var(--separator); background:var(--bg-3) }
+h1 { font:400 clamp(36px,4vw,50px)/1.08 var(--display); letter-spacing:-.045em; margin:28px 0 22px }
+.activity { padding:12px; gap:12px; grid-template-columns:minmax(0,1fr) 31%; border-radius:22px;
+  box-shadow:0 12px 32px #18372906,0 2px 4px #18372905 }
+.activity > div { padding:12px 18px }
+.cal-head h2,.toolbar h2,#account h2 { font:400 28px/1.25 var(--display); letter-spacing:-.03em }
+.cal-nav { background:transparent; border:1px solid var(--separator); border-radius:50%; height:38px; width:38px }
+.current { font-size:13px; font-weight:550; margin-right:6px }
+input::placeholder { color:var(--label-2); opacity:1 }
+.current:hover { text-decoration:underline }
+.cal-dow { font-size:10px; letter-spacing:.12em; font-weight:650; padding-bottom:10px }
+.cal-grid { gap:0 }
+.cal-day { background:transparent; min-height:56px; border-radius:0; border-top:1px solid var(--separator); font-size:14px }
+.cal-day.out { border-top:1px solid var(--separator); opacity:1; color:color-mix(in srgb,var(--label) 40%,transparent) }
+.cal-day.has-kept { border-radius:9px; background:color-mix(in srgb,var(--green) 10%,var(--bg-3)) }
+.cal-day.today,.cal-day[aria-pressed=true],.cal-day[role]:hover { border-radius:9px }
+.cal-day.today { box-shadow:inset 0 0 0 1.5px var(--blue) }
+.cal-day[aria-pressed=true] { color:white }
+.legend { border-top:1px solid var(--separator); padding-top:16px; line-height:18px; gap:8px 16px; margin-top:0 }
+.legend span::before,dt::before { border-radius:50%; height:7px; width:7px; vertical-align:1px; margin-right:7px }
+.legend .lg-kept::before { border-radius:2px; width:10px; height:10px; vertical-align:0 }
+.lg-found::before,.m-found { background:var(--found) }
+.lg-incorporated::before,.m-incorporated { background:var(--inc) }
+.lg-signal::before,.m-signal { background:var(--signal) }
+.lg-decided::before,.m-decided { background:var(--decision) }
+#summary {
+  --found:#91c8ff; --inc:#ffc778; --signal:#d6b2fa; --decision:#76e8b2;
+  --separator:#ffffff24; --label-2:#bed4ca;
+  color:#f7fbf4; background:#103d34; border-radius:14px; padding:28px 24px;
+  position:relative; isolation:isolate; overflow:hidden;
+}
+.orbit { position:absolute; right:-56px; top:-69px; z-index:-1; color:#99ddbb; opacity:.22; pointer-events:none }
+.eyebrow { color:#abe5c5; letter-spacing:.16em; font-size:10px }
+#period { font:400 26px/1.3 var(--display); letter-spacing:-.025em; margin:6px 0 16px }
+dt { font-size:14px; color:#e8f2ec }
+dd { font-weight:450; font-size:21px; letter-spacing:-.04em }
+dt,dd { line-height:50px }
+#reset { color:white; background:#ffffff14; min-height:36px; font-size:13px }
+#reset:hover { border-color:white }
+#tip { color:#e1f1e9; margin:16px 0 6px }
+#summary small { line-height:1.55 }
+#history { margin-top:36px }
+input,select,button { font-size:13px }
+#results { font-size:13px }
+table { box-shadow:none; border:1px solid var(--separator); overflow:hidden }
+th { background:var(--fill); font-size:10px; letter-spacing:.08em; color:var(--label-2); padding:13px 12px }
+td { font-size:14px; line-height:1.55; padding:17px 12px }
+.pill { text-transform:capitalize; font-size:11px }
+.account-actions a { box-shadow:none; border:1px solid var(--separator); border-radius:9px; font-size:14px }
+@media(max-width:900px) {
+  header { padding:16px 0 8px }
+  .nav a[href="#account"] { top:12px }
+  .activity { grid-template-columns:1fr }
+  #summary { padding:18px }
+  dt,dd { line-height:40px }
+  .activity > div { padding:6px }
+}
+@media(max-width:520px) {
+  h1 { margin:20px 0 14px }
+  .activity { margin-top:0; padding:8px; border-radius:16px }
+  .activity > div { padding:6px 2px }
+  .cal-day { min-height:45px }
+  .cal-head h2 { font-size:19px }
+  .cal-nav { width:32px; height:34px }
+  .current { font-size:12px; margin:0 }
+  .legend { font-size:11px; gap:4px 10px; padding-top:10px }
+  .nav a,.nav a:first-child { font-size:13px }
+  #period { font-size:23px; margin:2px 0 8px }
+  input,select { font-size:16px }
+  dt,dd { line-height:35px }
+  #summary { padding:14px 16px }
+}
 </style>
+<noscript><style>
+.activity { display:block }
+.cal-day .m { width:auto; height:auto; font-size:11px; padding:2px; color:white; border-radius:4px; background:var(--blue-fill) }
+.cal-day .m i { display:block; font-size:10px; overflow-wrap:anywhere }
+
+</style></noscript>
 </head>
 <body>
 <div class="wrap" data-testid="dashboard">
   <header>
-    <h1>Dashboard</h1>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8.5"/>
+        <path d="M16 16 26 6"/><circle cx="16" cy="16" r="2" fill="currentColor"/>
+        <circle cx="9" cy="21" r="2.3" fill="currentColor" stroke="var(--bg-2)"/>
+      </svg>Founder Radar
+    </div>
     <nav class="nav">
       <a href="/" data-testid="nav-today">Today</a>
       <a href="/kept" data-testid="nav-kept">Kept</a>
       <a href="/admin" data-testid="nav-admin" title="Control room: daily flow, settings, prompts and change log">Control room</a>
+      <a href="#history">History</a>
+      <a href="#account">Account</a>
     </nav>
   </header>
 
-  <section aria-labelledby="account-heading" data-testid="section-account">
+  <main>
+    <h1>Dashboard</h1>
+  <section data-testid="section-calendar" class="activity">
+    <div>
+      <!--CALENDAR-->
+      <div class="legend">
+        <span class="lg-found">First seen</span>
+        <span class="lg-incorporated">Incorporated</span>
+        <span class="lg-signal">Signals</span>
+        <span class="lg-decided">Decisions</span>
+        <span class="lg-kept">Includes kept companies</span>
+      </div>
+    </div>
+    <aside hidden id="summary" aria-live="polite">
+      <svg class="orbit" width="210" height="210" viewBox="-105 -105 210 210" aria-hidden="true" fill="none" stroke="currentColor">
+        <circle r="26"/><circle r="50"/><circle r="74"/><circle r="98"/>
+        <path d="M0 0 -69 69M0 0V98"/><circle cx="-35" cy="35" r="4" fill="currentColor"/>
+      </svg>
+      <div class="eyebrow">Activity</div>
+      <h2 id="period"></h2>
+      <dl></dl>
+      <button hidden id="reset">Show full month</button>
+      <p id="tip">Select a date for daily counts.</p>
+      <small>Signal and incorporation dates depend on source coverage.</small>
+    </aside>
+  </section>
+
+  <section data-testid="section-kept-table" id="history">
+    <div class="toolbar">
+      <h2>Kept companies</h2>
+      <form hidden id="filters" role="search">
+        <input type="search" placeholder="Search companies or sources" aria-label="Search companies or sources">
+        <select aria-label="Filter by verdict">
+          <option value="">All verdicts</option>
+          <option value="worth contacting">Worth contacting</option>
+          <option value="unsure">Unsure</option>
+        </select>
+        <button type="reset">Clear</button>
+      </form>
+    </div>
+    <p id="results" role="status"></p>
+    <!--KEPT_TABLE-->
+  </section>
+  </main>
+  <section id="account" aria-labelledby="account-heading" data-testid="section-account">
     <h2 id="account-heading">Account</h2>
     <p class="lede">Manage your password and sign-in security in the secure account portal.</p>
     <div class="account-actions">
@@ -155,27 +359,82 @@ td.dt, td.sig { font-variant-numeric: tabular-nums; color: var(--label-2); font-
     </div>
   </section>
 
-  <section data-testid="section-calendar">
-    <p class="lede">Every dated thing the system holds. A day with no marks is a
-       quiet day, not a missing one — and coverage is uneven, because
-       incorporation and signal dates are only as good as what the register and
-       the sources gave us.</p>
-    <!--CALENDAR-->
-    <div class="legend">
-      <span class="lg-found">first seen</span>
-      <span class="lg-incorporated">incorporated</span>
-      <span class="lg-signal">signal</span>
-      <span class="lg-decided">you decided</span>
-      <span class="lg-kept">day includes something you kept</span>
-    </div>
-  </section>
-
-  <section data-testid="section-kept-table">
-    <h2>Kept</h2>
-    <p class="lede">What you have chosen, where it came from, and every date
-       attached to it.</p>
-    <!--KEPT_TABLE-->
-  </section>
 </div>
+<script>
+const grid = document.querySelector(".cal-grid");
+const days = [...grid.querySelectorAll(".cal-day:not(.out)")];
+const labels = {found:"First seen", incorporated:"Incorporated", signal:"Signals", decided:"Decisions"};
+const reset = document.querySelector("#reset");
+const tip = document.querySelector("#tip");
+const period = document.querySelector("#period");
+const summary = document.querySelector("#summary");
+const dateLabel = day => new Date(day.dataset.date + "T12:00:00").toLocaleDateString("en-GB",
+  {weekday:"short", day:"numeric", month:"short", year:"numeric"});
+function showActivity(selected) {
+  for (const day of days) day.setAttribute("aria-pressed", String(day === selected));
+  period.textContent = selected ? dateLabel(selected) : "Month overview";
+  const list = summary.querySelector("dl");
+  list.replaceChildren();
+  const range = selected ? [selected] : days;
+  for (const [kind, label] of Object.entries(labels)) {
+    const count = range.reduce((sum, day) => sum + Number(day.querySelector(".m-" + kind)?.firstChild.nodeValue || 0), 0);
+    const term = document.createElement("dt");
+    term.className = "lg-" + kind;
+    term.textContent = label;
+    const value = document.createElement("dd");
+    value.textContent = count.toLocaleString("en-GB");
+    list.append(term, value);
+  }
+  reset.hidden = !selected;
+  tip.textContent = !selected ? "Select a date for daily counts." :
+    selected.dataset.kept ? "Includes activity for kept companies." :
+    selected.querySelector(".m") ? "No kept companies on this date." : "No activity recorded.";
+}
+for (const day of days) {
+  day.tabIndex = 0;
+  day.setAttribute("role", "button");
+  const marks = [...day.querySelectorAll(".m")].map(mark => mark.title);
+  day.setAttribute("aria-label", [dateLabel(day), ...marks, day.dataset.kept ? "Includes kept companies" : ""].join(" "));
+  day.onclick = () => showActivity(day.getAttribute("aria-pressed") === "true" ? null : day);
+  day.onkeydown = event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      day.click();
+    }
+  };
+}
+reset.onclick = () => {
+  grid.querySelector('[aria-pressed="true"]')?.focus();
+  showActivity(null);
+};
+showActivity(null);
+summary.hidden = false;
+
+const table = document.querySelector("#history table");
+if (table) {
+  const form = document.querySelector("#filters");
+  const rows = [...table.tBodies[0].rows];
+
+
+  function filterRows() {
+    const text = form.querySelector("input").value.trim().toLowerCase();
+    const verdict = form.querySelector("select").value;
+    let shown = 0;
+    for (const row of rows) {
+      row.hidden = (verdict && row.dataset.verdict !== verdict) ||
+        ![...row.cells].some(cell => cell.textContent.toLowerCase().includes(text));
+      if (!row.hidden) shown++;
+    }
+    table.hidden = !shown;
+    document.querySelector("#results").textContent = shown ?
+      shown + " of " + rows.length + " kept · All dates" : "No matches. Try another search or clear the filters.";
+  }
+  form.oninput = filterRows;
+  form.onreset = () => requestAnimationFrame(filterRows);
+  form.onsubmit = event => event.preventDefault();
+  form.hidden = false;
+  filterRows();
+}
+</script>
 </body>
 </html>
