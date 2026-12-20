@@ -8,8 +8,14 @@
   const input = panel.querySelector('textarea');
   const send = form.querySelector('button');
   const clear = panel.querySelector('.radar-clear');
-  const reviewTools = document.querySelector('.review-tools');
-  if (reviewTools) reviewTools.before(launch);
+  const verdictBar = document.querySelector('[data-testid="verdict-bar"]');
+  if (verdictBar) {
+    const positionLauncher = () => {
+      launch.style.setProperty('--radar-verdict-height', verdictBar.offsetHeight + 'px');
+    };
+    new ResizeObserver(positionLauncher).observe(verdictBar);
+    positionLauncher();
+  }
 
   let history = [];
   let pending = false;

@@ -1,12 +1,24 @@
 .radar-launch {
-  position: fixed; z-index: 30; bottom: max(18px, env(safe-area-inset-bottom)); right: 20px;
-  min-height: 42px; padding: 0 13px; border-radius: 6px; border: 1px solid var(--separator);
-  background: var(--bg-3); color: var(--label); font: 600 13px var(--font);
+  position: fixed; z-index: 30;
+  bottom: calc(var(--radar-verdict-height, 0px) + max(14px, env(safe-area-inset-bottom)));
+  right: max(18px, env(safe-area-inset-right));
+  display: inline-flex; align-items: center; gap: 9px;
+  min-height: 46px; padding: 0 15px; border-radius: 8px; border: 1px solid transparent;
+  background: var(--blue-fill); color: white; font: 600 14px var(--font);
   cursor: pointer; box-shadow: var(--shadow-raised);
 }
-.radar-launch:hover { color: var(--blue); border-color: var(--blue) }
-.radar-launch span { margin-left: 7px; color: var(--blue) }
-.page-index .review-heading .radar-launch { position: static; margin-left: auto; box-shadow: none }
+.radar-launch:hover { filter: brightness(1.15) }
+.radar-mark {
+  display: inline-block; width: 23px; height: 23px; flex: none;
+  border: 1px solid currentColor; border-radius: 50%;
+  background:
+    radial-gradient(circle at 74% 24%, currentColor 0 1.5px, transparent 2px),
+    radial-gradient(circle, currentColor 0 1px, transparent 1.5px 4.5px, currentColor 5px 5.7px, transparent 6.3px),
+    conic-gradient(from 0deg, transparent 0deg 42deg, currentColor 43deg 46deg, transparent 47deg);
+  background-size: auto, auto, 50% 50%;
+  background-position: center, center, top right;
+  background-repeat: no-repeat;
+}
 #radar-panel {
   position: fixed; inset: 0 0 0 auto; margin: 0;
   width: min(100%, 480px); max-width: 100%; max-height: 100%; height: 100dvh;
@@ -23,7 +35,8 @@
   display: flex; align-items: center; gap: 8px; padding: 14px 22px;
   border-bottom: 1px solid var(--separator);
 }
-#radar-panel h2 { margin: 0 auto 0 0; font: 650 20px/1.2 var(--font); letter-spacing: -.4px; color: var(--label) }
+#radar-panel h2 { display:flex; align-items:center; gap:9px; margin: 0 auto 0 0; font: 650 20px/1.2 var(--font); letter-spacing: -.4px; color: var(--label) }
+#radar-panel h2 .radar-mark { color:var(--blue) }
 #radar-panel button {
   font: 600 13px var(--font); min-height: 38px; padding: 0 11px;
   color: var(--label); background: var(--bg-3); border: 1px solid var(--separator);

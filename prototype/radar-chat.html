@@ -1,16 +1,16 @@
 <link rel="stylesheet" href="/radar-chat.css">
-<button class="radar-launch" type="button" aria-haspopup="dialog" aria-controls="radar-panel">Ask Radar <span aria-hidden="true">↗</span></button>
+<button class="radar-launch" type="button" aria-haspopup="dialog" aria-controls="radar-panel"><span class="radar-mark" aria-hidden="true"></span>Ask Radar</button>
 <dialog id="radar-panel" aria-labelledby="radar-title">
   <div class="radar-shell">
     <div class="radar-head">
-      <h2 id="radar-title">Radar</h2>
+      <h2 id="radar-title"><span class="radar-mark" aria-hidden="true"></span>Radar</h2>
       <button class="radar-clear" type="button">New chat</button>
       <button class="radar-close" type="button" aria-label="Close Radar" autofocus>×</button>
     </div>
     <div class="radar-scroll">
       <section class="radar-start" aria-labelledby="radar-start-title">
-        <h3 id="radar-start-title">What would you like to check?</h3>
-        <p>Ask about the queue, funds or settings.</p>
+        <h3 id="radar-start-title">What would you like to change?</h3>
+        <p>Tell me what to update, or ask about your queue, funds or settings.</p>
         <div class="radar-suggestions">
           <button type="button">How many companies are ready to review?</button>
           <button type="button">Which sources are enabled?</button>
@@ -21,7 +21,7 @@
     </div>
     <form class="radar-compose">
       <div class="radar-input">
-        <textarea id="radar-message" aria-label="Message Radar" placeholder="Message Radar…" maxlength="2000" rows="1" required></textarea>
+        <textarea id="radar-message" aria-label="Message Radar" placeholder="Tell Radar what to change…" maxlength="2000" rows="1" required></textarea>
         <button type="submit" disabled>Send <span aria-hidden="true">↑</span></button>
       </div>
       <div class="radar-hint">Enter to send · Shift + Enter for a new line</div>
