@@ -518,7 +518,7 @@ tbody tr:hover td,.prompt-item:hover { background:var(--fill) }
 @media(max-width:819px) {
   html { scroll-padding-top:60px }
   .workspace { display:block; padding:0 }
-  .tabs { flex-direction:row; top:0; z-index:10; justify-content:space-between; background:var(--bg-2); margin-bottom:18px; border-bottom:1px solid var(--separator) }
+  .tabs { flex-direction:row; top:0; z-index:10; justify-content:space-between; gap:8px; background:var(--bg-2); margin-bottom:18px; border-bottom:1px solid var(--separator) }
   .tab svg { display:none }
   .tab { padding:0 2px; font-size:clamp(11px,3.2vw,14px); min-height:46px; border-radius:0 }
   .tab[aria-selected=true] { box-shadow:inset 0 -2px var(--blue); background:none }
@@ -575,6 +575,7 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
     <button type="button" role="tab" class="tab" id="tab-prompts" aria-controls="panel-prompts" data-tab="prompts" data-testid="tab-prompts" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v13H9l-5 4V4z M8 9h8m-8 4h5"/></svg>Prompts</button>
     <button type="button" role="tab" class="tab" id="tab-changes" aria-controls="panel-changes" data-tab="changes" data-testid="tab-changes" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v5h5 M3.5 10a8.5 8.5 0 1 1 1 6 M12 7v5l3 2"/></svg>Changes</button>
     <button type="button" role="tab" class="tab" id="tab-backups" aria-controls="panel-backups" data-tab="backups" data-testid="tab-backups" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v5H3z M5 9v11h14V9 M10 13h4"/></svg>Backups</button>
+    <!--USERS_TAB-->
   </div>
 
   <!-- ─────────────────────────────────────────────── 1. Flow -->
@@ -829,6 +830,7 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
     </div>
   </section>
 
+  <!--USERS_SECTION-->
   </main>
 </div>
 
@@ -846,7 +848,9 @@ function todayQaMessage(d) {
 (function () {
   'use strict';
 
-  var TABS = ['flow', 'settings', 'prompts', 'backups', 'changes'];
+  var TABS = Array.from(document.querySelectorAll('#tablist [role=tab]'), function (tab) {
+    return tab.dataset.tab;
+  });
   var STATUS_CLASS = { ok: 'st-ok', success: 'st-ok', failed: 'st-fail', error: 'st-fail' };
 
   var state = {
@@ -975,6 +979,7 @@ function todayQaMessage(d) {
     else if (name === 'prompts') activatePrompts();
     else if (name === 'backups') loadBackups();
     else if (name === 'changes') loadChanges();
+    else if (name === 'users') $('panel-users').dispatchEvent(new Event('radar:users-open'));
   }
 
   /* ───────────────────────────────────────── 1. Flow */

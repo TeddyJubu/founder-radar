@@ -1,0 +1,214 @@
+<div class="user-management">
+<style>
+.user-management :is(.title,.actions,footer,.person) { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.user-management .title { justify-content:space-between }
+.user-management :is(h1,h2,p) { margin:0 }
+.user-management h2 { font-size:20px; letter-spacing:-.5px }
+.user-management :is(p,small) { color:var(--label-2); font-size:14px; line-height:1.55 }
+.user-management :is(button,input,select,.profile) {
+  font:500 14px var(--font); min-height:40px; border:1px solid var(--separator);
+  padding:8px 12px; color:var(--label); border-radius:6px; background:var(--bg-3)
+}
+.user-management :is(button,.profile) { cursor:pointer }
+.user-management .profile { display:inline-flex; align-items:center; text-decoration:none }
+.user-management :is(button:hover,.profile:hover) { border-color:var(--label-3) }
+.user-management button:disabled { opacity:.55; cursor:wait }
+.user-management .primary { background:var(--blue-fill); color:white; border-color:transparent }
+.user-management :is(.danger,#users-error,#users-problem) { color:var(--red) }
+.user-management .description { margin:16px 0; max-width:79ch }
+.user-management #users-list { border-block:1px solid var(--separator) }
+.user-management .person { padding:18px 0; gap:16px; overflow-wrap:anywhere }
+.user-management .person + .person { border-top:1px solid var(--separator) }
+.user-management .identity { flex:1; min-width:180px }
+.user-management small { display:block; font-size:13px }
+.user-management .access { width:150px; font-size:14px }
+.user-management #users-status { margin:16px 0 8px; font-size:13px }
+.user-management #users-reload { background:none; color:var(--blue); border:0; padding:0 }
+.user-management #users-list + p { margin-top:16px }
+.user-management dialog { background:var(--bg-3); color:var(--label); padding:24px; width:min(440px,94vw); border:1px solid var(--separator); border-radius:10px; overflow-wrap:anywhere }
+.user-management dialog::backdrop { background:#0f192a66 }
+.user-management :is(form,fieldset) { display:grid; gap:16px; padding:0; margin:0; border:0; min-width:0 }
+.user-management label { display:grid; gap:4px; font-size:14px; font-weight:550 }
+.user-management :is(input,select) { min-width:0; width:100% }
+.user-management footer { justify-content:flex-end }
+.user-management [hidden] { display:none!important }
+@media(max-width:650px) {
+  .user-management .identity { flex-basis:100% }
+  .user-management .person { gap:10px }
+  .user-management .access { width:auto }
+  .user-management :is(.actions button,.profile) { padding:8px; font-size:13px }
+  .user-management :is(input,select) { font-size:16px }
+}
+</style>
+  <div class="title">
+    <h2>User Management</h2>
+    <div class="actions">
+      <a class="profile" href="/auth/profile/">Change my password</a>
+      <button class="primary" id="users-create" disabled>Add user</button>
+    </div>
+  </div>
+  <p class="description"><b>Read</b> lets people view Radar. <b>Read + write</b> also lets them review companies and edit settings, sources, funds and prompts. Only administrators can manage accounts, AI connections and restores.</p>
+  <p id="users-status" role="status">Loading users…</p>
+  <p id="users-error" role="alert"></p>
+  <div id="users-list"></div>
+  <p>Access changes apply at the next sign-in. Existing sessions may remain active for up to 8 hours.</p>
+  <button id="users-reload">Refresh list</button>
+
+<dialog id="users-dialog" aria-labelledby="users-title">
+  <form id="users-edit">
+    <h2 id="users-title"></h2>
+    <p id="users-detail"></p>
+    <fieldset id="users-fields">
+      <label>Username<input required id="users-username" autocomplete="off" minlength="3" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,49}"></label>
+      <label>Email<input type="email" id="users-email" required autocomplete="off"></label>
+    </fieldset>
+    <label id="users-permissions">Access
+      <select id="users-access"><option value="read">Read</option><option value="write">Read + write</option></select>
+    </label>
+    <label id="users-credential" hidden>Generated password<input id="users-secret" readonly autocomplete="off"></label>
+    <p id="users-problem" role="alert"></p>
+    <footer>
+      <button type="button" id="users-cancel">Cancel</button>
+      <button class="primary" id="users-confirm">Save</button>
+    </footer>
+  </form>
+</dialog>
+<script>
+(() => {
+'use strict';
+const root = document.currentScript.closest('.user-management');
+const byId = id => root.querySelector('#users-' + id);
+const dialog = byId('dialog');
+const edit = byId('edit');
+let pending = false;
+let operation, target;
+
+async function portal(endpoint, body) {
+  const response = await fetch('/auth/api/server/' + endpoint, {
+    method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({realm:'local', ...body})
+  });
+  if ([401,403].includes(response.status)) throw Error('Sign in again as an administrator.');
+  if (!response.ok) throw Error('Account service unavailable. Refresh the list before retrying.');
+  const result = await response.json();
+  if (endpoint === 'user' && result.status !== 'success')
+    throw Error('The account service declined this change. Check the account details and refresh the list.');
+  return result;
+}
+const writable = user => user.roles?.includes('radar/writer');
+function element(tag, text, className) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = className || '';
+  return el;
+}
+function person(user) {
+  const row = element('div', '', 'person');
+  const identity = element('div', '', 'identity');
+  const admin = user.roles?.includes('authp/admin');
+  const managed = admin || user.email === 'demo@localdomain.local';
+  identity.append(element('strong', user.username), element('small', user.email));
+  const access = admin ? 'Administrator' : writable(user) ? 'Read + write' : 'Read';
+  row.append(identity, element('span', user.disabled ? 'Disabled' : access, 'access'));
+  if (managed || user.disabled) {
+    row.append(element('small', managed ? 'Protected account' : 'Inactive account'));
+  } else {
+    const actions = element('div', '', 'actions');
+    for (const [op,label] of [['overwrite_roles','Edit access'],['reset_password','Reset password'],['delete','Delete']]) {
+      const button = element('button', label, op === 'delete' ? 'danger' : '');
+      button.setAttribute('aria-label', label + ' for ' + user.username);
+      button.onclick = () => openEditor(op, user);
+      actions.append(button);
+    }
+    row.append(actions);
+  }
+  return row;
+}
+async function load(message='') {
+  byId('error').textContent = '';
+  byId('reload').disabled = byId('create').disabled = true;
+  byId('list').replaceChildren();
+  try {
+    const {users} = await portal('users', {});
+    users.sort((a,b) => a.username.localeCompare(b.username));
+    byId('list').replaceChildren(...users.map(person));
+    byId('status').textContent = message + users.length + (users.length === 1 ? ' account' : ' accounts');
+    byId('create').disabled = false;
+  } catch (err) {
+    byId('status').textContent = message;
+    byId('error').textContent = err.message;
+  } finally { byId('reload').disabled = false; }
+}
+function openEditor(op, user) {
+  operation = op;
+  target = user;
+  edit.reset();
+  const name = user?.username;
+  const copy = {
+    add:['Add user','The account service generates a password. Share it privately.','Create user'],
+    overwrite_roles:['Edit access', 'Choose access for ' + name + '.', 'Save access'],
+    reset_password:['Reset password','Replace the current password for ' + name + '? This keeps their MFA settings.', 'Reset password'],
+    delete:['Delete user','Permanently delete the login for ' + name + ' (' + user?.email + ')? Shared company records will stay in Radar.', 'Delete user']
+  }[op];
+  byId('title').textContent = copy[0];
+  byId('detail').textContent = copy[1];
+  byId('confirm').textContent = copy[2];
+  byId('confirm').className = op === 'delete' ? 'danger' : 'primary';
+  byId('confirm').hidden = false;
+  byId('cancel').textContent = 'Cancel';
+  byId('problem').textContent = '';
+  byId('fields').hidden = byId('fields').disabled = op !== 'add';
+  byId('permissions').hidden = !['add','overwrite_roles'].includes(op);
+  byId('access').value = user && writable(user) ? 'write' : 'read';
+  byId('credential').hidden = true;
+  dialog.showModal();
+}
+edit.onsubmit = async event => {
+  event.preventDefault();
+  if (pending || byId('confirm').hidden) return;
+  const adding = operation === 'add';
+  const user = adding ? {username:byId('username').value, email:byId('email').value} :
+    {username:target.username, email:target.email};
+  if (adding) user.name = user.username;
+  if (adding || operation === 'overwrite_roles') {
+    user.roles = [...new Set(['authp/user', ...(target?.roles || []).filter(r => r !== 'radar/writer')])];
+    if (byId('access').value === 'write') user.roles.push('radar/writer');
+  }
+  pending = byId('confirm').disabled = byId('cancel').disabled = true;
+  byId('problem').textContent = '';
+  try {
+    const result = await portal('user', {operation,user});
+    const message = user.username + (adding ? ' created. ' : operation === 'delete' ? ' deleted. ' : ' updated. ');
+    if (adding || operation === 'reset_password') {
+      byId('fields').hidden = byId('fields').disabled = true;
+      byId('permissions').hidden = byId('confirm').hidden = true;
+      byId('title').textContent = user.username;
+      byId('detail').textContent = result.password ?
+        'Save this password now. It will disappear when you close this window.' :
+        'No password returned. Reset the password before sharing access.';
+      byId('cancel').textContent = 'Done';
+      byId('secret').value = result.password || '';
+      byId('credential').hidden = !result.password;
+      byId('secret').select();
+    } else dialog.close();
+    await load(message);
+  } catch (err) {
+    byId('problem').textContent = err.message;
+    byId('confirm').hidden = true;
+    await load();
+  } finally { pending = byId('confirm').disabled = byId('cancel').disabled = false; }
+};
+byId('cancel').onclick = () => dialog.close();
+dialog.oncancel = event => { if (pending) event.preventDefault(); };
+dialog.onclose = () => { byId('secret').value = ''; target = null; };
+window.addEventListener('pagehide', () => { byId('secret').value = ''; dialog.close(); });
+byId('create').onclick = () => openEditor('add');
+byId('reload').onclick = () => load();
+if (root.closest('#panel-users')) {
+  root.closest('#panel-users').addEventListener('radar:users-open', () => load(), {once:true});
+} else {
+  load();
+}
+})();
+</script>
+</div>

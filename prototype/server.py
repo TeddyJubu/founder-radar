@@ -2158,7 +2158,7 @@ def make_handler(conn: sqlite3.Connection):
                 header = (HERE / "header.html").read_text(encoding="utf-8")
                 header = header.replace(
                     "<!--USERS_LINK-->",
-                    '<a href="/users" data-testid="nav-users">Users</a>'
+                    '<a href="/admin#users" data-testid="nav-users">Users</a>'
                     if "authp/admin" in self._roles() else "",
                 )
                 chat_markup = (
@@ -2291,7 +2291,7 @@ def make_handler(conn: sqlite3.Connection):
                 roles = (self.headers.get("X-Token-User-Roles") or "").split()
                 page = page.replace(
                     "{{ACCOUNT_MANAGEMENT}}",
-                    '<a href="/users" data-testid="manage-users">'
+                    '<a href="/admin#users" data-testid="manage-users">'
                     'User management</a>' if "authp/admin" in roles else "",
                 )
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
@@ -2302,7 +2302,9 @@ def make_handler(conn: sqlite3.Connection):
                 if "authp/admin" not in self._roles():
                     self._send(403, b"Administrator access required", "text/plain")
                     return
-                self._send(200, (HERE / "users.html").read_bytes(),
+                page = (HERE / "users.html").read_text(encoding="utf-8")
+                panel = (HERE / "users-panel.html").read_text(encoding="utf-8")
+                self._send(200, page.replace("<!--USERS_PANEL-->", panel).encode(),
                            "text/html; charset=utf-8")
             elif self.path in ("/radar-chat.css", "/radar-chat.js"):
                 content_type = "text/css" if self.path.endswith(".css") else "text/javascript"
@@ -2311,8 +2313,20 @@ def make_handler(conn: sqlite3.Connection):
                 self._send(200, (HERE / "tokens.css").read_bytes(),
                            "text/css; charset=utf-8")
             elif self.path in ("/admin", "/admin.html") or self.path.startswith("/admin#"):
-                self._send(200, (HERE / "admin.html").read_bytes(),
-                           "text/html; charset=utf-8")
+                page = (HERE / "admin.html").read_text(encoding="utf-8")
+                if "authp/admin" in self._roles():
+                    panel = (HERE / "users-panel.html").read_text(encoding="utf-8")
+                    page = page.replace(
+                        "<!--USERS_TAB-->",
+                        '<button type="button" role="tab" class="tab" id="tab-users" '
+                        'aria-controls="panel-users" data-tab="users" data-testid="tab-users" '
+                        'aria-selected="false" tabindex="-1">User Management</button>',
+                    ).replace(
+                        "<!--USERS_SECTION-->",
+                        '<section class="panel" id="panel-users" role="tabpanel" '
+                        'aria-labelledby="tab-users" hidden>' + panel + '</section>',
+                    )
+                self._send(200, page.encode(), "text/html; charset=utf-8")
             elif self.path.startswith("/api/admin/"):
                 code, payload = admin_get(conn, urlsplit(self.path).path)
                 self._send(code, json.dumps(payload, default=str).encode(),

@@ -47,7 +47,7 @@ def test_dashboard_account_options(web, roles, manage_users):
         assert response.status == 200
         assert 'href="/auth/profile/"' in page
         assert "Change password" in page
-        assert ('href="/users"' in page) is manage_users
+        assert ('href="/admin#users"' in page) is manage_users
         assert "{{ACCOUNT_MANAGEMENT}}" not in page
     finally:
         client.close()
@@ -491,6 +491,9 @@ def test_users_page_is_admin_only(web, roles, allowed):
     _, header = request(web, "GET", "/", headers=headers)
     assert (b'data-testid="nav-users"' in header) is allowed
     assert b'href="/issues"' not in header
+    _, control_room = request(web, "GET", "/admin", headers=headers)
+    assert (b'data-testid="tab-users"' in control_room) is allowed
+    assert (b'id="users-create"' in control_room) is allowed
     for path in ("/users", "/users.html"):
         status, page = request(web, "GET", path, headers=headers)
         assert status == (200 if allowed else 403)
