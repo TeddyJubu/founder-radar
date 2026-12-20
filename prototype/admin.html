@@ -120,8 +120,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--blue); }
   font-size: var(--subhead); line-height: var(--subhead-lh);
   background: var(--bg-3); color: var(--label-2); box-shadow: var(--lift); overflow-wrap: anywhere;
 }
-.msg.ok { color: var(--label); box-shadow: inset 4px 0 0 var(--green), var(--lift); }
-.msg.err { color: var(--label); box-shadow: inset 4px 0 0 var(--red), var(--lift); }
+.msg.ok { color: var(--label); background:var(--fill); }
+.msg.err { color:var(--red); background:var(--fill); }
 
 .pill {
   display: inline-block; padding: 3px 10px; border-radius: 999px;
@@ -168,12 +168,6 @@ body.readonly .panel :is(input, textarea) {
   background: var(--bg-3); font-size: var(--subhead); line-height: var(--subhead-lh); font-weight: 600;
   margin-bottom: var(--s5);
 }
-.banner-sheet::before {
-  content: ""; flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%;
-  background: var(--label-3);
-}
-.banner-sheet.ok::before { background: var(--green); }
-.banner-sheet.warn::before { background: var(--orange); }
 .banner-sheet .cell-sub { display: block; font-weight: 400; margin-top: 2px; color: var(--label-2); }
 
 /* ───────────────────────────── at-a-glance strip (Flow) */
@@ -321,9 +315,6 @@ td .empty { padding: var(--s4) 0; }
 @media (min-width: 720px) {
   .setting { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); align-items: center; }
 }
-.setting.is-changed::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--orange);
-}
 .setting.is-hl { background: color-mix(in srgb, var(--blue) 10%, var(--bg-3)); }
 .setting-meta { min-width: 0; }
 .setting-key { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -385,7 +376,6 @@ td .empty { padding: var(--s4) 0; }
   transition: background .2s var(--spring), box-shadow .2s var(--spring);
 }
 .prompt-item:hover { background: var(--bg-2); }
-.prompt-item[aria-current="true"] { background: color-mix(in srgb, var(--blue) 12%, var(--bg-3)); box-shadow: inset 4px 0 0 var(--blue); }
 .pi-main { min-width: 0; }
 .pi-label { display: block; font-weight: 600; font-size: var(--subhead); line-height: var(--subhead-lh); overflow-wrap: anywhere; }
 .pi-meta { display: block; color: var(--label-2); font-size: var(--caption); line-height: var(--caption-lh); margin-top: 2px; overflow-wrap: anywhere; }
@@ -407,7 +397,6 @@ td .empty { padding: var(--s4) 0; }
   font-size: var(--subhead); line-height: var(--subhead-lh); color: var(--label);
   padding: 12px var(--s4); border-radius: 12px; margin-bottom: var(--s4);
   background: color-mix(in srgb, var(--orange) 12%, var(--bg-3));
-  box-shadow: inset 4px 0 0 var(--orange);
 }
 .mono-area {
   display: block; width: 100%; min-height: 360px; max-width: 100%;
@@ -470,7 +459,7 @@ h1 { color:var(--label-2); font-weight:400 }
 .tabs { position:sticky; top:20px; flex-direction:column; align-self:start; gap:2px; margin:0; padding:0; background:none; border-radius:0 }
 .tab { flex:none; text-align:left; min-height:38px; padding:0 12px; font-size:14px; font-weight:500; border-radius:5px }
 .tab:hover,.tab[aria-selected=true] { background:var(--fill); color:var(--label) }
-.tab[aria-selected=true] { box-shadow:inset 3px 0 var(--blue); font-weight:650 }
+.tab[aria-selected=true] { font-weight:650 }
 .tab:focus-visible { outline-offset:-3px }
 .panel { grid-column:2 }
 .section-title,.detail-head h3 { font:630 20px/1.3 var(--font); letter-spacing:-.6px }
@@ -512,7 +501,6 @@ h1 { color:var(--label-2); font-weight:400 }
 .focus-box,.add-source,.vehicle,.codex-card,.editor { padding:18px 0; border:0; border-top:1px solid var(--separator); border-radius:0; margin-bottom:12px }
 .focus-box .section-title,.add-source .section-sub { margin:0 0 6px }
 .banner-sheet { display:block; overflow-wrap:anywhere; background:var(--fill); padding:12px 14px; font-size:14px; margin-bottom:14px }
-.banner-sheet::before { display:inline-block; margin:0 8px 0 0 }
 #prompt-text.expanded { min-height:70dvh }
 .prompt-tools { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
 .prompt-tools button { margin:0 }
@@ -522,7 +510,7 @@ h1 { color:var(--label-2); font-weight:400 }
 .setting { padding-inline:8px }
 .prompt-list { position:sticky; top:16px; max-height:calc(100dvh - 40px); overflow:auto; align-self:start; border-top:1px solid var(--separator) }
 .prompt-item { padding:10px; border-bottom:1px solid var(--separator) }
-.prompt-item[aria-current=true] { background:var(--fill); box-shadow:inset 3px 0 var(--blue) }
+.prompt-item[aria-current=true] { background:var(--fill) }
 .mono-area { line-height:1.65; min-height:360px; padding:14px; background:var(--fill) }
 .filter { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin:12px 0; color:var(--label-2); font-size:13px }
 .filter input { max-width:400px; background:var(--bg-3) }
@@ -531,7 +519,7 @@ table { font-size:13px; line-height:1.5 }
 th { position:sticky; top:0; z-index:1; font-size:12px; letter-spacing:0; background:var(--fill); padding:10px }
 td { overflow-wrap:anywhere; padding:10px }
 .pill,.badge,.tag { border-radius:3px; padding:2px 5px; font-weight:500 }
-#panel-backups > p:nth-of-type(2),#backups-hold { padding-left:12px; border-left:2px solid var(--orange) }
+#panel-backups > p:nth-of-type(2),#backups-hold { color:var(--orange) }
 #panel-backups td button { color:var(--red); background:none; border:1px solid var(--separator); min-height:34px; font-size:13px }
 @media(min-width:820px) {
   .tabs { border-right:1px solid var(--separator); padding-right:16px }
