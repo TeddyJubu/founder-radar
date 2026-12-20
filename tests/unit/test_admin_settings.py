@@ -168,3 +168,44 @@ def test_add_feed_ignore_robots_survives_robots_check(db, monkeypatch):
     assert src.ignore_robots is True
     change = next(c for c in settings.changes_view(db) if c["key"] == "feed_denied")
     assert "ignore_robots=true" in (change["note"] or "")
+
+
+def test_source_row_allocator_reuses_gaps_and_reports_a_full_sheet(db):
+    gateway = FakeSheetGateway(["Sources"])
+    gateway.grids["Sources"] = [["Source"]] + [[f"feed_{i}"] for i in range(199)]
+    with pytest.raises(settings.SourceInvalid, match="Sources sheet is full"):
+        settings.add_feed_source(db, "New", "https://new.test/feed", gateway=gateway,
+                                 check=lambda key, url: url)
+    assert len(gateway.grids["Sources"]) == 200
+    settings._write_source_row(gateway, "feed_1", None)
+    settings.add_feed_source(db, "New", "https://new.test/feed", gateway=gateway,
+                             check=lambda key, url: url)
+    assert gateway.grids["Sources"][2][0] == "feed_new"
+    assert len(gateway.grids["Sources"]) == 200
+
+
+def test_replacement_feed_can_reuse_an_item_id_without_losing_evidence(db):
+    from radar.resolve.merge import link_source
+
+    company_id = db.scalar("SELECT id FROM company LIMIT 1")
+    old = "https://old.test/article"
+    new = "https://new.test/article"
+    for url in (old, new, new, old):
+        link_source(db, company_id, source_key="feed_demo", external_id="1", source_url=url)
+    rows = db.query("SELECT external_id, source_url FROM company_source WHERE source_key = 'feed_demo'")
+    assert len(rows) == 2
+    assert {row["source_url"] for row in rows} == {old, new}
+    assert next(row["external_id"] for row in rows if row["source_url"] == old) == "1"
+
+def test_replacing_source_url_resets_only_its_layout_baseline(db, monkeypatch):
+    from radar.fetch.layout import remember_fingerprint, stored_fingerprint
+
+    monkeypatch.setattr(settings, "_check_feed", lambda key, url, **options: url)
+    settings.add_feed_source(db, "One", "https://old.test/feed", gateway=None)
+    remember_fingerprint(db, "feed_one", "rss:old")
+    remember_fingerprint(db, "feed_one:subset", "rss:subset")
+    remember_fingerprint(db, "feedxone:subset", "rss:unrelated")
+    settings.edit_feed_source(db, "feed_one", "https://new.test/feed", funds=[], gateway=None)
+    assert stored_fingerprint(db, "feed_one") is None
+    assert stored_fingerprint(db, "feed_one:subset") is None
+    assert stored_fingerprint(db, "feedxone:subset") == "rss:unrelated"

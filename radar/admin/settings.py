@@ -657,7 +657,10 @@ def _write_source_row(gw: Any, key: str, cells: Mapping[str, str] | None) -> boo
     if row_no is None:
         if not cells or "A" not in cells:
             return False
-        row_no = max(len(grid) + 1, 2)
+        row_no = next((i for i, row in enumerate(grid, start=1)
+                       if i > 1 and not _cell(row, 0)), max(len(grid) + 1, 2))
+        if row_no > 200:
+            raise SourceInvalid("The Sources sheet is full. Remove a custom source before adding another.")
     if cells is None:
         gw.batch_set([ValueRange(f"{tab}!A{row_no}:L{row_no}", [[""] * 12])], "USER_ENTERED")
         return True
@@ -672,6 +675,8 @@ def _sheet_write(gateway: Any, fn) -> str:
         return "skipped"
     try:
         return "synced" if fn(gw) else "not_in_sheet"
+    except SourceInvalid:
+        raise
     except Exception as exc:  # noqa: BLE001
         raise SheetUnavailable(f"{type(exc).__name__}: {exc}") from exc
 
@@ -833,6 +838,10 @@ def edit_feed_source(db: Any, key: str, url: str, *, funds: Any,
     ]}, deep=True)
     digest, summary, qa_needed = _commit(db, new_cfg, kind="source", rows=rows,
                                          note=note, sheet_sync=sheet_sync)
+    if url != source.url or browser != source.use_browser:
+        from radar.fetch.layout import forget_fingerprints
+
+        forget_fingerprints(db, key)
     return Applied({key: "updated"}, digest, sheet_sync, summary, qa_needed)
 
 
@@ -856,6 +865,9 @@ def remove_source(db: Any, key: str, *, note: str | None = None,
     digest, summary, qa_needed = _commit(
         db, new_cfg, kind="source", rows=[(key, "present", "removed")],
         note=note, sheet_sync=sheet_sync)
+    from radar.fetch.layout import forget_fingerprints
+
+    forget_fingerprints(db, key)
     return Applied({key: "removed"}, digest, sheet_sync, summary, qa_needed)
 
 

@@ -152,7 +152,7 @@ def _resolve(key, url, http, use_browser, ignore_robots):
     if items:
         return page
     raise _source_invalid(
-        "That URL leads to an HTML web page, not a supported feed. "
+        "That URL leads to an HTML web page, not an RSS, Atom or JSON Feed. "
         "No readable articles or directory entries were found. Feed URLs tried: "
         + ", ".join(tried)
     )

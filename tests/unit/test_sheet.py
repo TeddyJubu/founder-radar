@@ -581,3 +581,16 @@ def test_tuning_marks_exactly_one_best_threshold(db, sheet):
     # The star must sit on the row with the highest F1, not merely somewhere.
     scored = [(float(_padded(r)[5]), r) for r in rows if _padded(r)[5]]
     assert starred[0] is max(scored, key=lambda pair: pair[0])[1]
+
+
+def test_failed_custom_feed_keeps_configured_source_note(db):
+    from radar.config.defaults import default_config
+    from radar.config.models import SourceConfig
+    from radar.render.sheet import build_sources
+
+    cfg = default_config()
+    cfg.sources.append(SourceConfig(key="feed_demo", url="https://site.test/feed", note="Watch seed rounds"))
+    seed_failed_source(db, "feed_demo")
+    row = next(row for row in build_sources(db, cfg, today=TODAY_DATE) if row.key == "feed_demo")
+    assert row.cells["H"] == "Watch seed rounds"
+    assert row.cells["G"] == "❌"

@@ -158,6 +158,17 @@ def link_source(db, company_id: str, *, source_key: str, external_id: str | None
     """"Found on three sources" is one row with three links (03-data-model §2)."""
     if not source_key:
         return
+    if source_key.startswith("feed_") and source_url and external_id:
+        previous = db.one(
+            "SELECT source_url FROM company_source WHERE company_id = ? AND source_key = ? AND external_id = ?",
+            (company_id, source_key, external_id),
+        )
+        if previous and previous["source_url"] and previous["source_url"] != source_url:
+            from radar.fetch.http import sha256_text
+
+            # Replacement feeds can reuse local IDs. Preserve both evidence
+            # links without rekeying items whose URL and ID still match.
+            external_id = f"{external_id}:{sha256_text(source_url)}"
     seen = seen_at or now_iso()
     db.execute(
         """INSERT INTO company_source(company_id, source_key, external_id, source_url,

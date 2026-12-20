@@ -1017,6 +1017,10 @@ def build_sources(db: Any, cfg: Any, *, today: date) -> list[Row]:
             status, note = "⚠️", f"0 items for {min(3, len(recent))} days"
         else:
             status, note = "✅", (source.note if source else "")
+        if source and key.startswith("feed_"):
+            # H is editable configuration for custom feeds. Health is in G
+            # and in Control Room, so it must not overwrite the saved note.
+            note = source.note
         rows.append(Row(key, index, {
             "A": source.key if source else key,
             "B": source.track if source else "A",

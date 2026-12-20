@@ -143,8 +143,8 @@ def forget_fingerprints(db: Any, source_key: str) -> list[str]:
         return []
     exact = f"{_META_PREFIX}{source_key}"
     rows = db.query(
-        "SELECT key FROM _meta WHERE key = ? OR key LIKE ? ORDER BY key",
-        (exact, f"{exact}:%"),
+        "SELECT key FROM _meta WHERE key = ? OR substr(key, 1, ?) = ? ORDER BY key",
+        (exact, len(exact) + 1, exact + ":"),
     )
     keys = [r["key"] for r in rows]
     if keys:
