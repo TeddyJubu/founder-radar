@@ -151,3 +151,17 @@ def test_a_served_page_that_asks_not_to_be_indexed_is_still_refused():
         _client(200, NOINDEX_PAGE).get("https://example.test/article")
     with pytest.raises(RobotsDenied, match="X-Robots-Tag"):
         _client(200, "<p>x</p>", {"X-Robots-Tag": "noindex"}).get("https://example.test/api")
+
+
+def test_noindex_header_on_a_data_response_is_not_a_page_refusal():
+    # WordPress sends X-Robots-Tag: noindex on feeds and wp-json by
+    # default. Those are data, not indexable pages, so the header must
+    # not block them (Northern Accelerator feed/wp-json, Dec 2026).
+    resp = _client(200, '{"posts":[]}', {"content-type": "application/json",
+                                         "X-Robots-Tag": "noindex"}).get(
+        "https://example.test/wp-json/wp/v2/posts")
+    assert resp.status == 200 and resp.ok
+    resp = _client(200, "<rss></rss>", {"content-type": "application/rss+xml",
+                                        "X-Robots-Tag": "noindex, follow"}).get(
+        "https://example.test/feed/")
+    assert resp.status == 200 and resp.ok

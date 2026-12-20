@@ -76,7 +76,7 @@ def test_noindex_response_header_blocks_fetch():
     import httpx
     from radar.fetch.http import HttpClient, RobotsDenied
     client = HttpClient(transport=httpx.MockTransport(lambda request: httpx.Response(
-        200, headers={"X-Robots-Tag":"noindex"}, text="private page")),
+        200, headers={"X-Robots-Tag":"noindex","content-type":"text/html"}, text="private page")),
         obey_robots=False, sleep=lambda _: None)
     with client:
         with pytest.raises(RobotsDenied, match="noindex"):

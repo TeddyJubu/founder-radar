@@ -19,6 +19,11 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 CACHE_TTL = 24 * 3600.0
+#: A host whose robots.txt could not be read is retried after this long,
+#: not after CACHE_TTL. One timeout must not poison a host for a day
+#: (vc_portfolios, Dec 2026: a single ReadTimeout on DSW/Mercia
+#: robots.txt marked the whole source degraded for the rest of the run).
+FAILURE_TTL = 120.0
 CRAWL_DELAY_FLOOR = 1.0
 
 
@@ -51,9 +56,10 @@ def robots_url(url: str) -> str:
 
 class RobotsCache:
     def __init__(self, client: httpx.Client | None = None, *, ttl: float = CACHE_TTL,
-                 clock=time.monotonic) -> None:
+                 failure_ttl: float = FAILURE_TTL, clock=time.monotonic) -> None:
         self._client = client
         self._ttl = ttl
+        self._failure_ttl = failure_ttl
         self._clock = clock
         self._cache: dict[str, RobotsEntry] = {}
         self._lock = threading.RLock()
@@ -100,9 +106,16 @@ class RobotsCache:
         host = urlsplit(url).netloc
         with self._lock:
             entry = self._cache.get(host)
-            if entry is not None and self._clock() - entry.fetched_at < self._ttl:
-                return entry
-            return self._fetch_entry(url, host, entry)
+            if entry is not None:
+                ttl = self._ttl if entry.reachable else min(self._ttl, self._failure_ttl)
+                if self._clock() - entry.fetched_at < ttl:
+                    return entry
+            fresh = self._fetch_entry(url, host, entry)
+            if not fresh.reachable:
+                # One immediate retry: a single blip (timeout or a dropped
+                # connection) should not be the verdict for this host.
+                fresh = self._fetch_entry(url, host, fresh)
+            return fresh
 
     def _fetch_entry(self, url: str, host: str, previous: RobotsEntry | None) -> RobotsEntry:
         entry = previous

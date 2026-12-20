@@ -140,6 +140,24 @@ def free_gb(path: str | None = None) -> float | None:
     return None
 
 
+def _disabled_sources(db) -> set[str]:
+    """Sources switched off in the config snapshot.
+
+    A disabled source writes no new source_health rows, so its last
+    degraded streak would otherwise read as "still blocked" forever and
+    re-alert weekly after an operator deliberately turned it off
+    (ukri_gtr, Dec 2026). No snapshot (tests, fresh DB) means nothing
+    is disabled, matching enabled_adapters' defaults.
+    """
+    try:
+        from radar.admin.settings import current_config
+
+        cfg, _ = current_config(db)
+    except Exception:  # noqa: BLE001 - alerting path must not itself crash
+        return set()
+    return {s.key for s in cfg.sources if not getattr(s, "enabled", True)}
+
+
 def blocked_sources(db, *, checks: int = 2) -> list[tuple[str, int]]:
     """Tier 1 sources refused on `checks` or more consecutive recorded runs.
 
@@ -163,7 +181,7 @@ def blocked_sources(db, *, checks: int = 2) -> list[tuple[str, int]]:
         "ORDER BY source_key, observed_on DESC")
     out: list[tuple[str, int]] = []
     for key, group in groupby(rows, key=lambda r: r["source_key"]):
-        if key not in TIER_1_SOURCES:
+        if key not in TIER_1_SOURCES or key in _disabled_sources(db):
             continue
         streak = 0
         for row in group:                       # newest first
@@ -197,10 +215,12 @@ def stale_sources(db, *, days: int = 7, min_avg: float = 2.0) -> list[str]:
            HAVING MAX(observed_on) >= date('now', ?)""",
         (window, window),
     )
+    disabled = _disabled_sources(db)
     return sorted(
         row["source_key"]
         for row in rows
-        if int(row["days"] or 0) > days
+        if row["source_key"] not in disabled
+        and int(row["days"] or 0) > days
         and int(row["recent"] or 0) == 0
         and float(row["overall"] or 0) > min_avg
     )

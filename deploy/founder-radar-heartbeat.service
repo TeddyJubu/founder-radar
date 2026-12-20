@@ -23,6 +23,11 @@ Environment=TZ=Europe/London
 # straight swap if the console script is ever missing.
 ExecStart=/opt/founder-radar/venv/bin/founder-radar status --alert-if-stale 26h
 
+# Exit 1 means "an alert fired", which is information, not a broken unit,
+# so systemd must not report it as failed for that alone. (A real
+# Python crash also exits 1; its traceback still lands in the log.)
+SuccessExitStatus=1
+
 # Exit 1 means "an alert fired", which is information, not a broken unit —
 # but leaving it as a failure is how it also shows up in `systemctl --failed`.
 TimeoutStartSec=120

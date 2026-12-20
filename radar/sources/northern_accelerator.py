@@ -56,7 +56,16 @@ class NorthernAcceleratorAdapter:
         # `per_page`/`page` are ordinary WordPress query args and this host's
         # robots.txt does not disallow query strings. (UKTN's does — see
         # uktn.py, which is why that adapter looks different.)
-        resp = ctx.http.get(ENDPOINT, params={"per_page": PER_PAGE, "page": 1})
+        from radar.fetch.http import RobotsDenied
+
+        try:
+            resp = ctx.http.get(ENDPOINT, params={"per_page": PER_PAGE, "page": 1})
+        except RobotsDenied:
+            # The HTTP layer can refuse the JSON route outright (e.g. a
+            # noindex header on an HTML challenge page) rather than
+            # returning a status require_ok can turn into SourceBlocked.
+            # The public feed fallback below is the recovery path either way.
+            return self._fetch_feed(ctx)
         if resp.status == 304:
             return []
         try:

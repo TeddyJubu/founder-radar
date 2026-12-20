@@ -204,10 +204,15 @@ class HttpClient:
             # really a refusal or a moved page (Outward, Mercia and Sheffield,
             # Oct 2026). Non-2xx answers go back to the adapter as statuses.
             if 200 <= r.status_code < 300 or r.status_code == 304:
-                from radar.sources._common import header_noindex, meta_noindex
-                if header_noindex(r.headers):
-                    raise RobotsDenied(f"X-Robots-Tag noindex: {r.url}")
+                # WordPress sends X-Robots-Tag: noindex by default on feeds
+                # and wp-json (Northern Accelerator /feed/ is rss+xml and its
+                # wp-json is json; Carbon13 does the same). "Don't index me"
+                # only means something for a page, so honour the header --
+                # like the meta tag below -- on HTML responses only.
                 if "html" in r.headers.get("content-type", "").lower():
+                    from radar.sources._common import header_noindex, meta_noindex
+                    if header_noindex(r.headers):
+                        raise RobotsDenied(f"X-Robots-Tag noindex: {r.url}")
                     from selectolax.parser import HTMLParser
                     if meta_noindex(HTMLParser(r.text)):
                         raise RobotsDenied(f"HTML meta noindex: {r.url}")

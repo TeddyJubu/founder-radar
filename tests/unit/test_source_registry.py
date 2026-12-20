@@ -167,6 +167,27 @@ def test_robots_fetch_failures_fail_closed(status, expected):
     assert cache.allowed("https://example.org/anything", user_agent()) is expected
 
 
+def test_a_failed_robots_fetch_is_retried_soon_not_cached_for_a_day():
+    """One transient robots.txt failure must not poison a host for 24h:
+    an immediate retry happens, and a still-failing entry expires after
+    FAILURE_TTL so the next run can succeed (vc_portfolios, Dec 2026)."""
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            return httpx.Response(503, text="down")
+        return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+
+    now = [1000.0]
+    cache = RobotsCache(httpx.Client(transport=httpx.MockTransport(handler)),
+                        clock=lambda: now[0])
+    assert cache.allowed("https://example.org/anything", user_agent()) is False
+    assert calls["n"] == 2
+    now[0] += 121
+    assert cache.allowed("https://example.org/anything", user_agent()) is True
+
+
 def test_http_client_refuses_a_disallowed_url_and_sends_the_honest_agent():
     seen: list[httpx.Request] = []
 

@@ -188,6 +188,27 @@ def test_northern_accelerator_fetch_falls_back_to_rss_after_a_block(status):
     ]
 
 
+def test_northern_accelerator_fetch_falls_back_to_rss_after_a_robots_denial():
+    """A RobotsDenied raised by the HTTP layer (not a status response)
+    must also fall back to the public feed."""
+    from radar.fetch.http import RobotsDenied
+
+    class DeniedThenFeed:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, **kwargs):
+            self.calls.append(url)
+            if url == northern_accelerator.ENDPOINT:
+                raise RobotsDenied(f"X-Robots-Tag noindex: {url}")
+            return StubResponse(load("northern_accelerator.xml"))
+
+    http = DeniedThenFeed()
+    items = list(northern_accelerator.ADAPTER.fetch(_ctx(http)))
+    assert len(items) == 4
+    assert http.calls == [northern_accelerator.ENDPOINT, northern_accelerator.FEED]
+
+
 def test_northern_accelerator_rss_detects_layout_change():
     """A valid but empty fallback feed must fail loudly, not look like a quiet week."""
     with pytest.raises(LayoutChanged) as excinfo:

@@ -42,6 +42,20 @@ def test_blocked_streak_stops_at_first_healthy_observation(db):
     assert blocked_sources(db) == []
 
 
+def test_a_disabled_source_is_not_reported_as_blocked(db):
+    """Switching a blocked source off ends the alert: it writes no new
+    health rows, so its old degraded streak must not re-alert weekly
+    forever (ukri_gtr was disabled for exactly this reason)."""
+    for day in (3, 4):
+        record_health(db, "northern_accelerator", 0, status="degraded",
+                      observed_on=date(2026, 12, day))
+    assert blocked_sources(db) == [("northern_accelerator", 2)]
+
+    from radar.admin import settings
+    settings.apply_source(db, "northern_accelerator", False, gateway=None)
+    assert blocked_sources(db) == []
+
+
 def test_explicit_block_does_not_claim_a_parser_change(db):
     record_health(db, "example", 20, observed_on=date(2026, 12, 1))
     verdict = check_health(db, "example", 0, status="degraded",
