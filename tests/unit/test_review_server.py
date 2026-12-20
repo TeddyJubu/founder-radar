@@ -542,3 +542,15 @@ def test_chat_proposals_require_admin_identity_and_are_single_use(web, monkeypat
     assert post(web, "/api/radar-chat/apply", payload, headers=admin)[0] == 200
     assert post(web, "/api/radar-chat/apply", payload, headers=admin)[0] == 409
     assert recorded == [("/api/admin/focus", {"clear": True, "note": "Radar chat · owner@example.test"})]
+
+
+def test_demo_can_see_a_read_only_user_management_preview(web):
+    demo = {"X-Token-User-Roles": "authp/user authp/member",
+            "X-Token-User-Email": "demo@localdomain.local"}
+    status, page = request(web, "GET", "/admin", headers=demo)
+    assert status == 200
+    assert b'data-testid="tab-users"' in page
+    assert b'data-testid="users-demo-preview"' in page
+    assert b'id="users-create"' not in page
+    assert b'/auth/api/server/' not in page
+    assert request(web, "GET", "/users", headers=demo)[0] == 403

@@ -2149,6 +2149,13 @@ def make_handler(conn: sqlite3.Connection):
         def _roles(self) -> set[str]:
             return set((self.headers.get("X-Token-User-Roles") or "").split())
 
+        def _is_demo_user(self) -> bool:
+            return (
+                "authp/user" in self._roles()
+                and (self.headers.get("X-Token-User-Email") or "").strip().lower()
+                == "demo@localdomain.local"
+            )
+
         def _send(self, code: int, body: bytes, ctype: str) -> None:
             if ctype.startswith("text/html") and b"<!--APP_HEADER-->" in body:
                 path = urlsplit(self.path).path.removesuffix(".html")
@@ -2159,7 +2166,7 @@ def make_handler(conn: sqlite3.Connection):
                 header = header.replace(
                     "<!--USERS_LINK-->",
                     '<a href="/admin#users" data-testid="nav-users">Users</a>'
-                    if "authp/admin" in self._roles() else "",
+                    if "authp/admin" in self._roles() or self._is_demo_user() else "",
                 )
                 chat_markup = (
                     (HERE / "radar-chat.html").read_text(encoding="utf-8")
@@ -2314,8 +2321,10 @@ def make_handler(conn: sqlite3.Connection):
                            "text/css; charset=utf-8")
             elif self.path in ("/admin", "/admin.html") or self.path.startswith("/admin#"):
                 page = (HERE / "admin.html").read_text(encoding="utf-8")
-                if "authp/admin" in self._roles():
-                    panel = (HERE / "users-panel.html").read_text(encoding="utf-8")
+                administrator = "authp/admin" in self._roles()
+                if administrator or self._is_demo_user():
+                    filename = "users-panel.html" if administrator else "users-demo.html"
+                    panel = (HERE / filename).read_text(encoding="utf-8")
                     page = page.replace(
                         "<!--USERS_TAB-->",
                         '<button type="button" role="tab" class="tab" id="tab-users" '
