@@ -590,3 +590,33 @@ def test_use_browser_passes_the_gate_when_capable(admin, monkeypatch):
     _, view = get(admin, "/api/admin/settings")
     added = next(s for s in view["sources"] if s["key"] == "feed_capable")
     assert added["use_browser"] is True and added["ignore_robots"] is True
+
+
+def test_source_url_only_add_edit_and_delete_preserve_identity(admin, monkeypatch):
+    checked = []
+
+    def probe(key, url, **options):
+        checked.append((key, url))
+        if url.endswith("/bad"):
+            raise admin_settings.SourceInvalid("No readable items")
+        return url
+
+    monkeypatch.setattr(source_check, "check_feed", probe)
+    status, data = post(admin, "/api/admin/sources/add", {"url": "reports.example.test/startups"})
+    assert status == 200, data
+    key = "feed_reports_example_test"
+    assert key in data["applied"]
+    payload = {"key": key, "url": "https://reports.example.test/new",
+               "funds": ["dsw"], "source_note": "Investment updates"}
+    assert post(admin, "/api/admin/sources/edit", payload)[0] == 200
+    assert post(admin, "/api/admin/sources/edit", {**payload, "url": "https://reports.example.test/bad"})[0] == 400
+    assert post(admin, "/api/admin/sources/edit", {**payload, "url": "https://127.0.0.1/feed"})[0] == 400
+    _, view = get(admin, "/api/admin/settings")
+    source = next(row for row in view["sources"] if row["key"] == key)
+    assert (source["url"], source["funds"], source["note"]) == (
+        "https://reports.example.test/new", ["dsw"], "Investment updates",
+    )
+    assert checked == [(key, "https://reports.example.test/" + path) for path in ("startups", "new", "bad")]
+    assert post(admin, "/api/admin/sources/remove", {"key": key})[0] == 200
+    _, view = get(admin, "/api/admin/settings")
+    assert all(row["key"] != key for row in view["sources"])

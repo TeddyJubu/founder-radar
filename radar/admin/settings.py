@@ -662,7 +662,7 @@ def _write_source_row(gw: Any, key: str, cells: Mapping[str, str] | None) -> boo
         gw.batch_set([ValueRange(f"{tab}!A{row_no}:L{row_no}", [[""] * 12])], "USER_ENTERED")
         return True
     gw.batch_set([ValueRange(f"{tab}!{col}{row_no}:{col}{row_no}", [[value]])
-                  for col, value in cells.items()], "USER_ENTERED")
+                  for col, value in cells.items()], "RAW")
     return True
 
 
@@ -676,34 +676,65 @@ def _sheet_write(gateway: Any, fn) -> str:
         raise SheetUnavailable(f"{type(exc).__name__}: {exc}") from exc
 
 
+def _source_url(raw: str) -> str:
+    from urllib.parse import urldefrag, urlsplit
+
+    from radar.qa.provenance import _public
+
+    url = (raw or "").strip()
+    if url and "://" not in url:
+        url = "https://" + url
+    try:
+        if len(url) > 2048 or re.search(r"[\s\\]", url) or urlsplit(url).scheme != "https":
+            raise ValueError
+        _public(url, resolve=False)
+        if "." not in (urlsplit(url).hostname or "") and ":" not in (urlsplit(url).hostname or ""):
+            raise ValueError
+    except ValueError as exc:
+        raise SourceInvalid("Enter a public https:// URL without credentials.") from exc
+    return urldefrag(url).url
+
+
+def _resolve_source_url(key, url, ignore_robots, use_browser, check=None):
+    if check is not None:
+        resolved = check(key, url)
+    elif use_browser:
+        resolved = _check_feed(key, url, ignore_robots=ignore_robots, use_browser=True)
+    else:
+        resolved = _check_feed(key, url, ignore_robots=ignore_robots)
+    return _source_url(resolved) if isinstance(resolved, str) and resolved else url
+
+
 def add_feed_source(db: Any, name: str, url: str, *, funds: Any = None,
                     note: str | None = None, ignore_robots: bool = False,
                     use_browser: bool = False,
                     gateway: Any = AUTO, check: Any = None) -> Applied:
     """Validate and add a public page or feed as an enabled source."""
+    from urllib.parse import urlsplit
+
     from radar.sources.feed import PREFIX
 
-    slug = _source_slug(name or "")
+    url = _source_url(url)
+    hostname = urlsplit(url).hostname or ""
+    slug = _source_slug(name or hostname.removeprefix("www."))
     if not slug:
         raise SourceInvalid("give the source a name")
     key = slug if slug.startswith(PREFIX) else PREFIX + slug
-    url = (url or "").strip()
-    if not re.match(r"^https://[^\s/]+\.[^\s]+$", url):
-        raise SourceInvalid("the feed URL must start with https://")
     cfg, _ = current_config(db)
     fund_list = _clean_funds(funds, [f.key for f in cfg.funds])
+    if not (name or "").strip() and any(s.key == key for s in cfg.sources):
+        from radar.fetch.http import sha256_text
+
+        key += "_" + sha256_text(url)[:10]
     if any(s.key == key for s in cfg.sources):
         raise SourceInvalid(f"a source called {key} already exists")
+    if any(s.url == url for s in cfg.sources):
+        raise SourceInvalid("This URL is already configured.")
     override = bool(ignore_robots) or bool(use_browser)
     browser = bool(use_browser)
-    if check is not None:
-        resolved = check(key, url)
-    elif browser:
-        resolved = _check_feed(key, url, ignore_robots=override, use_browser=True)
-    else:
-        resolved = _check_feed(key, url, ignore_robots=override)
-    if isinstance(resolved, str) and resolved.startswith("https://"):
-        url = resolved
+    url = _resolve_source_url(key, url, override, browser, check)
+    if any(s.url == url for s in cfg.sources):
+        raise SourceInvalid("This resolves to a URL already configured.")
 
     from radar.config.models import SourceConfig
 
@@ -758,6 +789,51 @@ def _check_feed(key: str, url: str, *, ignore_robots: bool = False,
     from radar.admin.source_check import check_feed
 
     return check_feed(key, url, ignore_robots=ignore_robots, use_browser=use_browser)
+
+
+def edit_feed_source(db: Any, key: str, url: str, *, funds: Any,
+                     source_note: str = "", note: str | None = None,
+                     ignore_robots: bool = False, use_browser: bool = False,
+                     gateway: Any = AUTO) -> Applied:
+    """Update a custom source without changing its identity or past evidence."""
+    from radar.config.defaults import DEFAULT_SOURCES
+    from radar.sources.feed import PREFIX
+
+    cfg, _ = current_config(db)
+    source = next((s for s in cfg.sources if s.key == key), None)
+    if source is None:
+        raise UnknownSource(key)
+    if not key.startswith(PREFIX) or any(s.key == key for s in DEFAULT_SOURCES):
+        raise SourceInvalid("This source uses a built-in adapter. Use its existing controls.")
+    url = _source_url(url)
+    funds = _clean_funds(funds, [f.key for f in cfg.funds])
+    source_note = source_note.strip()
+    if len(source_note) > 300:
+        raise SourceInvalid("Keep the source note under 300 characters.")
+    override = bool(ignore_robots) or bool(use_browser)
+    browser = bool(use_browser)
+    if (url, override, browser) != (source.url, source.ignore_robots, source.use_browser):
+        url = _resolve_source_url(key, url, override, browser)
+    if url != source.url and any(s.url == url for s in cfg.sources if s.key != key):
+        raise SourceInvalid("This resolves to a URL already configured.")
+    fields = {"url": url, "funds": funds, "note": source_note,
+              "ignore_robots": override, "use_browser": browser}
+    rows = [(f"{key}.{field}", str(getattr(source, field)), str(value))
+            for field, value in fields.items() if getattr(source, field) != value]
+    if not rows:
+        return Applied({}, cfg.hash(), "skipped", {}, False)
+    updated = source.model_copy(update=fields)
+    sheet_sync = _sheet_write(gateway, lambda gw: _write_source_row(gw, key, {
+        "A": key, "B": source.track, "C": "TRUE" if source.enabled else "FALSE",
+        "H": source_note, "I": url, "J": ", ".join(funds),
+        "K": "TRUE" if override else "FALSE", "L": "TRUE" if browser else "FALSE",
+    }))
+    new_cfg = cfg.model_copy(update={"sources": [
+        updated if s.key == key else s for s in cfg.sources
+    ]}, deep=True)
+    digest, summary, qa_needed = _commit(db, new_cfg, kind="source", rows=rows,
+                                         note=note, sheet_sync=sheet_sync)
+    return Applied({key: "updated"}, digest, sheet_sync, summary, qa_needed)
 
 
 def remove_source(db: Any, key: str, *, note: str | None = None,
@@ -976,7 +1052,7 @@ def _write_vehicle_cells(gw: Any, fund_key: str, vehicle_key: str,
     if row_no is None:
         return False
     gw.batch_set([ValueRange(f"{tab}!{col}{row_no}:{col}{row_no}", [[value]])
-                  for col, value in cells.items()], "USER_ENTERED")
+                  for col, value in cells.items()], "RAW")
     return True
 
 

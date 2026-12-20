@@ -10,7 +10,7 @@ from selectolax.parser import HTMLParser
 
 from radar.fetch.http import HttpClient, RobotsDenied
 from radar.fetch.layout import LayoutChanged
-from radar.sources._common import rss_feed
+from radar.sources.feed import feed_entries
 from radar.sources._web_listing import page_items
 
 _LOOKS_HTML = re.compile(r"<!doctype\s+html|<(?:html|head|body|main|article)[\s>]", re.I)
@@ -25,7 +25,7 @@ def _feed_candidates(html, page):
             continue
         kind = attrs.get("type", "").lower().split(";")[0].strip()
         href = attrs["href"].strip()
-        if kind in ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml") or (
+        if kind in ("application/rss+xml", "application/atom+xml", "application/feed+json", "application/xml", "text/xml") or (
                 not kind and not attrs.get("hreflang") and href.rstrip("/").endswith(("feed", ".xml", ".rss", ".atom"))):
             try:
                 yield urldefrag(urljoin(page, href)).url
@@ -122,11 +122,11 @@ def _read(url, http, use_browser, ignore_robots):
 def _resolve(key, url, http, use_browser, ignore_robots):
     payload, page = _read(url, http, use_browser, ignore_robots)
     try:
-        rss_feed(payload, key)
+        feed_entries(payload, key)
         return page
     except LayoutChanged as exc:
         if not _LOOKS_HTML.search(payload):
-            raise _source_invalid(f"that URL is not a readable RSS or Atom feed: {exc}") from exc
+            raise _source_invalid(f"that URL is not a readable RSS or Atom feed or JSON Feed: {exc}") from exc
 
     from radar.admin.settings import SourceInvalid
     from radar.sources._common import meta_noindex
@@ -144,7 +144,7 @@ def _resolve(key, url, http, use_browser, ignore_robots):
     for candidate in list(eligible)[:10]:
         try:
             candidate_payload, resolved = _read(candidate, http, use_browser, ignore_robots)
-            rss_feed(candidate_payload, key)
+            feed_entries(candidate_payload, key)
             return resolved
         except (SourceInvalid, LayoutChanged) as exc:
             tried.append(f"{candidate} ({exc})")
@@ -152,7 +152,7 @@ def _resolve(key, url, http, use_browser, ignore_robots):
     if items:
         return page
     raise _source_invalid(
-        "That URL leads to an HTML web page, not an RSS or Atom feed. "
+        "That URL leads to an HTML web page, not a supported feed. "
         "No readable articles or directory entries were found. Feed URLs tried: "
         + ", ".join(tried)
     )

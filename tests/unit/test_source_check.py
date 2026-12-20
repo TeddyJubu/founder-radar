@@ -391,3 +391,21 @@ def test_source_retries_and_replays_conditional_listing(db):
         assert first and list(adapter.fetch(ctx)) == first
     assert delays[-1] == 4
     assert requested[-1].headers["if-none-match"] == '"feed-1"'
+
+
+def test_json_feed_discovery_and_runtime_parser_share_a_contract(http):
+    from radar.sources.feed import FeedAdapter
+
+    page = "https://x.test/news"
+    feed = "https://x.test/updates"
+    html = '<html><head><link rel="alternate" type="application/feed+json" href="/updates"></head></html>'
+    payload = """{"version":"https://jsonfeed.org/version/1.1","items":[
+      {"id":"1","url":"https://x.test/a","title":"New startup",
+       "date_published":"2026-12-20T08:00:00Z","content_html":"<p>Company news</p>"}
+    ]}"""
+    http(lambda url: _Resp(200, payload if url == feed else html))
+    assert source_check.check_feed("feed_x", page) == feed
+    item, = FeedAdapter("feed_x", feed).parse(payload)
+    assert item.body_text == "Company news"
+    assert item.published_at.isoformat() == "2026-12-20"
+    assert item.source_url == "https://x.test/a"

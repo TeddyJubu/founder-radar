@@ -692,15 +692,17 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
     <p class="msg" id="sources-msg" role="status" hidden></p>
 
     <form class="add-source" id="add-source" data-testid="add-source">
-      <h3 class="section-sub">Add a source</h3>
-      <p class="lede-sm">Paste a public website page or RSS/Atom feed. The radar checks for a feed or readable content before adding it.</p>
+      <h3 class="section-sub" id="source-editor-title">Add a source</h3>
+      <p class="lede-sm">Paste a public HTTPS page or feed. Radar detects RSS, Atom, JSON Feed or readable web content and extracts company signals during the scan.</p>
       <div class="add-source-grid">
-        <div><label class="field-label" for="src-name">Name</label>
-          <input id="src-name" class="field" type="text" maxlength="40" placeholder="e.g. Sifted" required autocomplete="off"></div>
+        <div id="source-name-field"><label class="field-label" for="src-name">Name (optional)</label>
+          <input id="src-name" class="field" type="text" maxlength="40" placeholder="Defaults to the website domain" autocomplete="off"></div>
         <div><label class="field-label" for="src-url">Source URL</label>
-          <input id="src-url" class="field" type="url" placeholder="https://example.org/news" required autocomplete="off"></div>
+          <input id="src-url" class="field" type="text" inputmode="url" maxlength="2048" placeholder="https://example.org/news" required autocomplete="off"></div>
       </div>
-      <fieldset class="fund-picks"><legend class="field-label">Feeds these funds (none ticked = all)</legend>
+      <div><label class="field-label" for="src-note">Note (optional)</label>
+      <input id="src-note" class="field" type="text" maxlength="300" autocomplete="off"></div>
+    <fieldset class="fund-picks"><legend class="field-label">Feeds these funds (none ticked = all)</legend>
         <span id="src-funds"></span></fieldset>
       <label class="fund-pick" for="src-ignore-robots">
         <input id="src-ignore-robots" type="checkbox" data-testid="source-ignore-robots">
@@ -712,6 +714,7 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
       </label>
       <p class="cell-sub" id="src-browser-note" data-testid="source-browser-note" hidden></p>
       <button type="submit" class="btn" id="src-add" data-testid="source-add">Add source</button>
+      <button type="button" class="btn btn-secondary" id="src-cancel" hidden>Cancel edit</button>
     </form>
 
     <h2 class="section-title" id="funds-title">Funds</h2>
@@ -1610,7 +1613,10 @@ function todayQaMessage(d) {
           ' data-testid="source-use-browser-' + esc(s.key) + '">' +
           '<span class="switch-track" aria-hidden="true"></span>' +
           '<span>' + (s.use_browser ? 'On' : 'Off') + '</span></button></td>' +
-        '<td>' + (s.removable ? '<button type="button" class="link-btn danger" data-action="source-remove" data-key="' +
+        '<td>' + (s.removable && s.key.startsWith('feed_') ?
+          '<button type="button" class="link-btn" data-action="source-edit" data-key="' + esc(s.key) +
+          '" data-testid="source-edit-' + esc(s.key) + '">Edit</button>' : '') +
+          (s.removable ? '<button type="button" class="link-btn danger" data-action="source-remove" data-key="' +
           esc(s.key) + '" data-testid="source-remove-' + esc(s.key) + '">Remove</button>' : '') + '</td>' +
       '</tr>';
     }).join('') || '<tr><td colspan="9" class="empty">No sources configured.</td></tr>';
@@ -1858,24 +1864,66 @@ function todayQaMessage(d) {
     await sourceAction('/api/admin/sources/remove', { key: key, note: '' }, 'Source "' + key + '" removed.');
   }
 
+  var sourceBeingEdited = null;
+
+  function resetSourceEditor() {
+    sourceBeingEdited = null;
+    $('add-source').reset();
+    $('source-name-field').hidden = false;
+    $('source-editor-title').textContent = 'Add a source';
+    $('src-add').textContent = 'Add source';
+    $('src-cancel').hidden = true;
+  }
+
+  function editSource(key) {
+    if ($('src-add').disabled) return;
+    var source = ((state.settings && state.settings.sources) || []).find(function (row) {
+      return row.key === key;
+    });
+    if (!source || !source.removable || !key.startsWith('feed_')) return;
+    sourceBeingEdited = source;
+    $('source-editor-title').textContent = 'Edit ' + key;
+    $('source-name-field').hidden = true;
+    $('src-add').textContent = 'Save source';
+    $('src-cancel').hidden = false;
+    $('src-url').value = source.url;
+    $('src-note').value = source.note || '';
+    $('src-ignore-robots').checked = source.ignore_robots;
+    $('src-use-browser').checked = source.use_browser;
+    $('src-funds').querySelectorAll('input').forEach(function (input) {
+      input.checked = (source.funds || []).includes(input.value);
+    });
+    $('src-url').focus();
+    $('add-source').scrollIntoView({block:'start'});
+  }
+
   async function addSource(e) {
     e.preventDefault();
-    var funds = Array.prototype.map.call(
-      $('src-funds').querySelectorAll('input:checked'), function (i) { return i.value; });
-    var ignoreRobots = !!($('src-ignore-robots') && $('src-ignore-robots').checked);
-    var useBrowser = !!($('src-use-browser') && $('src-use-browser').checked);
-    if (ignoreRobots && !useBrowser && !window.confirm(ROBOTS_OVERRIDE_CONFIRM)) return;
-    if (useBrowser && !window.confirm(BROWSER_CONFIRM)) return;
     var btn = $('src-add');
-    btn.disabled = true;
+    if (btn.disabled) return;
+    var current = sourceBeingEdited;
+    var funds = Array.from($('src-funds').querySelectorAll('input:checked'), function (i) { return i.value; });
+    var ignoreRobots = $('src-ignore-robots').checked;
+    var useBrowser = $('src-use-browser').checked;
+    if (ignoreRobots && !current?.ignore_robots && !useBrowser && !window.confirm(ROBOTS_OVERRIDE_CONFIRM)) return;
+    if (useBrowser && !current?.use_browser && !window.confirm(BROWSER_CONFIRM)) return;
+    var editor = $('add-source');
+    var controls = Array.from(editor.querySelectorAll('input:not(:disabled),button:not(:disabled)'));
+    controls.forEach(function (control) { control.disabled = true; });
+    editor.setAttribute('aria-busy','true');
+    btn.textContent = 'Checking source…';
     try {
-      var ok = await sourceAction('/api/admin/sources/add', {
-        name: $('src-name').value, url: $('src-url').value, funds: funds,
-        ignore_robots: ignoreRobots, use_browser: useBrowser, note: ''
-      }, 'Source added — it is read from the next morning run.');
-      if (ok) { $('add-source').reset(); }
+      var ok = await sourceAction(current ? '/api/admin/sources/edit' : '/api/admin/sources/add', {
+        key: current?.key, name: $('src-name').value, url: $('src-url').value, funds: funds,
+        ignore_robots: ignoreRobots, use_browser: useBrowser, source_note: $('src-note').value
+      }, current ? 'Source updated.' : 'Source added. Radar will read it on the next scan.');
+      if (ok) resetSourceEditor();
+      else $('sources-msg').scrollIntoView({block:'nearest'});
     } finally {
-      btn.disabled = false;
+      controls.forEach(function (control) { control.disabled = false; });
+      renderSources();
+      editor.setAttribute('aria-busy','false');
+      btn.textContent = sourceBeingEdited ? 'Save source' : 'Add source';
     }
   }
 
@@ -2312,6 +2360,7 @@ function todayQaMessage(d) {
     else if (action === 'source-ignore-robots') toggleIgnoreRobots(el.getAttribute('data-key'));
     else if (action === 'source-use-browser') toggleUseBrowser(el.getAttribute('data-key'));
     else if (action === 'source-remove') removeSource(el.getAttribute('data-key'));
+    else if (action === 'source-edit') editSource(el.getAttribute('data-key'));
     else if (action === 'fund-pause') pauseFund(el.getAttribute('data-fund'), el.getAttribute('data-paused') === 'true');
     else if (action === 'help') {
       var help = document.getElementById(el.getAttribute('aria-controls'));
@@ -2346,6 +2395,7 @@ function todayQaMessage(d) {
     $('settings-count').textContent = 'Edits discarded';
   };
   $('add-source').addEventListener('submit', addSource);
+  $('src-cancel').onclick = resetSourceEditor;
   $('focus-set').addEventListener('click', function () {
     var fund = $('focus-fund').value, days = $('focus-days').value || '7';
     focusPost('/api/admin/focus', { fund: fund, days: Number(days), note: '' },

@@ -2011,28 +2011,31 @@ def admin_post(conn: sqlite3.Connection, path: str, body: dict) -> tuple[int, di
             current = focus_mod.active(db)
             return 200, {"ok": True, "active": current.as_dict() if current else None,
                          "rotation": focus_mod.rotation(db)}
-        if path in ("/api/admin/sources/add", "/api/admin/sources/remove",
+        if path in ("/api/admin/sources/add", "/api/admin/sources/edit", "/api/admin/sources/remove",
                     "/api/admin/sources/funds",
                     "/api/admin/sources/ignore-robots",
                     "/api/admin/sources/use-browser"):
             try:
-                if path.endswith("/add"):
+                if path.endswith("/add") or path.endswith("/edit"):
+                    if any(flag in body and not isinstance(body[flag], bool)
+                           for flag in ("ignore_robots", "use_browser")):
+                        return 400, {"error": "Source options must be true or false."}
                     ignore = bool(body.get("ignore_robots"))
                     browser = bool(body.get("use_browser"))
                     unavailable = _browser_unavailable(browser)
                     if unavailable:
                         return 400, {"error": unavailable}
-                    from radar.admin import source_check
-
-                    applied = settings.add_feed_source(
-                        db, str(body.get("name") or ""), str(body.get("url") or ""),
-                        funds=body.get("funds"),
-                        ignore_robots=ignore,
-                        use_browser=browser,
-                        note=note,
-                        check=lambda k, u: source_check.check_feed(
-                            k, u, ignore_robots=ignore or browser,
-                            use_browser=browser))
+                    url = str(body.get("url") or "")
+                    if path.endswith("/edit"):
+                        applied = settings.edit_feed_source(
+                            db, str(body.get("key") or ""), url, funds=body.get("funds"),
+                            source_note=str(body.get("source_note") or ""),
+                            ignore_robots=ignore, use_browser=browser, note=note)
+                    else:
+                        applied = settings.add_feed_source(
+                            db, str(body.get("name") or ""), url, funds=body.get("funds"),
+                            ignore_robots=ignore, use_browser=browser,
+                            note=str(body.get("source_note") or note or "")[:300])
                 elif path.endswith("/remove"):
                     applied = settings.remove_source(db, str(body.get("key") or ""), note=note)
                 elif path.endswith("/use-browser"):
