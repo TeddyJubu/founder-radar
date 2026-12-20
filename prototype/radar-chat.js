@@ -137,16 +137,15 @@ import '/radar-ui-sdk.js';
   dialog.addEventListener('openchange', updateComposer);
   clear.onclick = () => { reset(); input.focus(); };
   panel.querySelectorAll('.radar-suggestions button').forEach(button => {
-    button.onclick = () => {
-      composer.value = button.textContent;
-      updateComposer();
-      form.requestSubmit();
-    };
+    button.onclick = () => sendMessage(button.textContent);
   });
   composer.addEventListener('valuechange', updateComposer);
-  form.onsubmit = async event => {
+  form.onsubmit = event => {
     event.preventDefault();
-    const text = input.value.trim();
+    sendMessage(input.value.trim());
+  };
+
+  async function sendMessage(text) {
     if (!text || pending) return;
     start.hidden = true;
     composer.value = '';
@@ -168,6 +167,6 @@ import '/radar-ui-sdk.js';
     } finally {
       setPending(false);
     }
-  };
+  }
   reset();
 })();
