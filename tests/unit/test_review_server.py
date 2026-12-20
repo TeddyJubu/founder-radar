@@ -506,3 +506,36 @@ def test_writer_can_review_but_cannot_manage_infrastructure(web):
     for headers in [reader, writer]:
         for path in ("/api/admin/codex/connect", "/api/admin/backups/restore"):
             assert post(web, path, {}, headers=headers)[0] == 403
+
+
+def test_chat_proposals_require_admin_identity_and_are_single_use(web, monkeypatch):
+    from radar.agents.codex import CodexRunner
+    import prototype.server as server
+
+    admin = {"X-Token-User-Roles": "authp/user authp/admin",
+             "X-Token-User-Email": "owner@example.test"}
+    other = {**admin, "X-Token-User-Email": "other@example.test"}
+    member = {**admin, "X-Token-User-Roles": "authp/user"}
+    monkeypatch.setattr(CodexRunner, "run", lambda *args, **kwargs: json.dumps({
+        "reply": "I can clear the focus.", "action": "clear_focus", "key": "", "value": "",
+    }))
+    recorded = []
+
+    def record(conn, path, body):
+        recorded.append((path, body))
+        return 200, {"ok": True}
+
+    monkeypatch.setattr(server, "admin_post", record)
+    assert b'class="radar-launch"' not in get(web, "/")[1]
+    assert b'class="radar-launch"' in request(web, "GET", "/", headers=member)[1]
+    assert post(web, "/api/radar-chat", {"message": "Clear focus"})[0] == 403
+    code, answer = post(web, "/api/radar-chat", {"message": "Clear focus"}, headers=member)
+    assert code == 200 and "proposal" not in answer
+    code, answer = post(web, "/api/radar-chat", {"message": "Clear focus"}, headers=admin)
+    assert code == 200 and not recorded
+    payload = {"token": answer["proposal"]["token"], "path": "/api/admin/backups/restore"}
+    assert post(web, "/api/radar-chat/apply", payload, headers=member)[0] == 403
+    assert post(web, "/api/radar-chat/apply", payload, headers=other)[0] == 409
+    assert post(web, "/api/radar-chat/apply", payload, headers=admin)[0] == 200
+    assert post(web, "/api/radar-chat/apply", payload, headers=admin)[0] == 409
+    assert recorded == [("/api/admin/focus", {"clear": True, "note": "Radar chat · owner@example.test"})]

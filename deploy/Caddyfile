@@ -161,6 +161,15 @@
 		reverse_proxy 127.0.0.1:8787
 	}
 
+	@radarChat {
+		method POST
+		path /api/radar-chat
+	}
+	route @radarChat {
+		authorize with radar_read_policy
+		reverse_proxy 127.0.0.1:8787
+	}
+
 	@writes method POST PUT PATCH DELETE
 	route @writes {
 		authorize with radar_write_policy

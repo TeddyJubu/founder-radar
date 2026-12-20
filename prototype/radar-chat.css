@@ -1,0 +1,44 @@
+.radar-launch {
+  position: fixed; z-index: 30; bottom: 18px; right: 18px;
+  padding: 0 15px; min-height: 44px; border-radius: 7px; border: 0;
+  background: var(--blue-fill); color: white; font: 600 14px var(--font);
+  cursor: pointer; box-shadow: var(--shadow-raised);
+}
+.page-index .radar-launch { top: 150px; bottom: auto }
+#radar-panel {
+  position: fixed; inset: 0 0 0 auto; margin: 0;
+  width: min(100%, 440px); max-width: 100%; max-height: 100%; height: 100%;
+  padding: 0; color: var(--label); background: var(--bg-3); border: 0;
+  box-shadow: var(--shadow-raised); font: 14px/1.55 var(--font);
+}
+#radar-panel[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+#radar-panel::backdrop { background: #15223366 }
+#radar-panel .radar-head, #radar-panel .radar-compose { padding: 16px 20px }
+#radar-panel .radar-head {
+  display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--separator);
+}
+#radar-panel h2 { margin: 0 auto 0 0; font-size: 22px; color: var(--label) }
+#radar-panel .radar-log { overflow: auto; display: flex; flex-direction: column; padding: 20px; gap: 16px }
+#radar-panel .radar-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
+#radar-panel .radar-user { background: var(--fill); padding: 10px 14px; border-radius: 8px; align-self: flex-end; max-width: 90% }
+#radar-panel .radar-compose {
+  border-top: 1px solid var(--separator); padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+#radar-panel .radar-compose > div { display: flex; justify-content: flex-end; margin-top: 8px }
+#radar-panel textarea {
+  display: block; margin-top: 5px; width: 100%; resize: vertical; min-height: 72px; max-height: 32dvh;
+  font: inherit; font-size: 16px; color: var(--label); background: var(--bg);
+  border: 1px solid var(--separator); padding: 8px 10px; border-radius: 6px;
+}
+#radar-panel button {
+  font: 600 13px var(--font); min-height: 42px; padding: 0 12px;
+  color: var(--label); background: var(--bg-3); border: 1px solid var(--separator);
+  border-radius: 6px; cursor: pointer;
+}
+#radar-panel button[type="submit"] { color: white; background: var(--blue-fill) }
+#radar-panel button:disabled { opacity: .55; cursor: default }
+#radar-panel .radar-proposal { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--separator); border-radius: 6px }
+#radar-panel .radar-proposal p { margin: 0 }
+@media (max-width: 819px) {
+  .page-index .radar-launch { top: 104px; right: 12px }
+}

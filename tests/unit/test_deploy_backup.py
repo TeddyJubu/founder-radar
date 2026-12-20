@@ -191,8 +191,8 @@ def test_hermes_host_is_tls_alias_to_review_ui():
     _assert_caddy_has_no_committed_password(text)
     assert "{$RADAR_WEB_DOMAIN}, {$HERMES_WEB_DOMAIN}" in text
     assert "reverse_proxy 127.0.0.1:8787" in text
-    # Admin, write and read routes all terminate at the same app.
-    assert text.count("reverse_proxy 127.0.0.1:8787") == 3
+    # Admin, chat, write and read routes all terminate at the same app.
+    assert text.count("reverse_proxy 127.0.0.1:8787") == 4
     assert "HERMES_DASHBOARD_UPSTREAM" not in text
     # No second reverse_proxy target (legacy control-plane port).
     assert "127.0.0.1:91" not in text

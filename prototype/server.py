@@ -2125,6 +2125,9 @@ def make_handler(conn: sqlite3.Connection):
     # BEGIN..COMMIT on it, so two writes must not interleave.
     write_lock = threading.RLock()
     undo_log = UndoLog()
+    from radar.admin.chat import RadarChat
+
+    radar_chat = RadarChat()
 
     class Handler(BaseHTTPRequestHandler):
         def _json(self, code: int, payload: dict) -> None:
@@ -2158,6 +2161,12 @@ def make_handler(conn: sqlite3.Connection):
                     '<a href="/users" data-testid="nav-users">Users</a>'
                     if "authp/admin" in self._roles() else "",
                 )
+                chat_markup = (
+                    (HERE / "radar-chat.html").read_text(encoding="utf-8")
+                    if self._chat_identity() else ""
+                )
+                text_body = body.decode("utf-8").replace("</body>", chat_markup + "</body>", 1)
+                body = text_body.encode("utf-8")
                 active = f'data-testid="nav-{current}"'
                 header = header.replace(active, active + ' aria-current="page"')
                 header = header.replace("{{COUNT}}", str(kept_count(conn)))
@@ -2188,6 +2197,65 @@ def make_handler(conn: sqlite3.Connection):
                 "name": self.headers.get("X-Token-User-Name") or "",
                 "email": self.headers.get("X-Token-User-Email") or "",
             }
+
+        def _chat_identity(self) -> str:
+            if self._roles().intersection({"authp/user", "authp/admin"}):
+                return (self.headers.get("X-Token-User-Email") or "").strip()
+            return ""
+
+        def _radar_chat(self, path: str) -> None:
+            identity = self._chat_identity()
+            admin = "authp/admin" in self._roles()
+            if not identity or (path.endswith("/apply") and not admin):
+                self._json(403, {"error": "You do not have access to this action."})
+                return
+            refusal = write_request_refusal(self.headers)
+            if refusal:
+                self._json(refusal[0], {"error": refusal[1]})
+                return
+            try:
+                body = self._read_json()
+            except ValueError:
+                self._json(400, {"error": "Invalid chat request."})
+                return
+            if path.endswith("/apply"):
+                with write_lock:
+                    _, view = admin_get(conn, "/api/admin/settings")
+                    change = radar_chat.take(body.get("token"), identity, view["config_hash"])
+                    if not change:
+                        self._json(409, {"error": "This proposal expired or settings changed. Ask Radar again."})
+                        return
+                    route, data = change
+                    data["note"] = "Radar chat · " + identity
+                    try:
+                        code, payload = admin_post(conn, route, data)
+                    except Exception:
+                        log.exception("Radar chat apply failed")
+                        self._json(500, {"error": "Could not finish the change. Check Control room before retrying."})
+                        return
+                    finally:
+                        _bump_write_generation()
+                message = "Change applied." if code < 300 else payload.get("error", "The change was rejected.")
+                self._json(code, {"reply" if code < 300 else "error": message})
+                return
+
+            _, view = admin_get(conn, "/api/admin/settings")
+            _, focus = admin_get(conn, "/api/admin/focus")
+            today = build_today(conn, limit=12)
+            context = {
+                "hash": view["config_hash"],
+                "settings": {row["key"]: row["value"] for row in view["settings"]},
+                "sources": {row["key"]: row["enabled"] for row in view["sources"]},
+                "funds": {row["key"]: row["name"] for row in view["funds"]},
+                "focus": focus.get("active"),
+                "today": today.get("totals", {}),
+                "companies": [
+                    {key: row.get(key) for key in ("name", "fund_name", "tier", "one_liner")}
+                    for row in today.get("companies", [])[:12]
+                ],
+            }
+            code, payload = radar_chat.ask(body, context, identity, admin)
+            self._json(code, payload)
 
         def do_GET(self) -> None:          # noqa: N802 - stdlib naming
             if self.path == "/api/me":
@@ -2236,6 +2304,9 @@ def make_handler(conn: sqlite3.Connection):
                     return
                 self._send(200, (HERE / "users.html").read_bytes(),
                            "text/html; charset=utf-8")
+            elif self.path in ("/radar-chat.css", "/radar-chat.js"):
+                content_type = "text/css" if self.path.endswith(".css") else "text/javascript"
+                self._send(200, (HERE / self.path[1:]).read_bytes(), content_type + "; charset=utf-8")
             elif self.path == "/tokens.css":
                 self._send(200, (HERE / "tokens.css").read_bytes(),
                            "text/css; charset=utf-8")
@@ -2255,6 +2326,9 @@ def make_handler(conn: sqlite3.Connection):
                 self._send(404, b"not found", "text/plain")
 
         def do_POST(self) -> None:         # noqa: N802
+            if self.path in ("/api/radar-chat", "/api/radar-chat/apply"):
+                self._radar_chat(self.path)
+                return
             if self.path == "/api/review-again":
                 route = "review-again"
             elif self.path.startswith("/api/verdict"):

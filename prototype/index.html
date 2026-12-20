@@ -1688,6 +1688,7 @@ async function undo() {
 }
 
 document.addEventListener("keydown", (e) => {
+  if ($("#radar-panel")?.open) return;
   if (!$("#directory").hidden) {
     if (e.key === "Escape") closeDirectory();
     return;
