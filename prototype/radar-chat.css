@@ -1,44 +1,73 @@
 .radar-launch {
-  position: fixed; z-index: 30; bottom: 18px; right: 18px;
-  padding: 0 15px; min-height: 44px; border-radius: 7px; border: 0;
-  background: var(--blue-fill); color: white; font: 600 14px var(--font);
+  position: fixed; z-index: 30; bottom: max(18px, env(safe-area-inset-bottom)); right: 20px;
+  min-height: 42px; padding: 0 13px; border-radius: 6px; border: 1px solid var(--separator);
+  background: var(--bg-3); color: var(--label); font: 600 13px var(--font);
   cursor: pointer; box-shadow: var(--shadow-raised);
 }
-.page-index .radar-launch { top: 150px; bottom: auto }
+.radar-launch:hover { color: var(--blue); border-color: var(--blue) }
+.radar-launch span { margin-left: 7px; color: var(--blue) }
+.page-index .review-heading .radar-launch { position: static; margin-left: auto; box-shadow: none }
 #radar-panel {
   position: fixed; inset: 0 0 0 auto; margin: 0;
-  width: min(100%, 440px); max-width: 100%; max-height: 100%; height: 100%;
-  padding: 0; color: var(--label); background: var(--bg-3); border: 0;
+  width: min(100%, 480px); max-width: 100%; max-height: 100%; height: 100dvh;
+  padding: 0; color: var(--label); background: var(--bg-3);
+  border: 0; border-inline-start: 1px solid var(--separator);
   box-shadow: var(--shadow-raised); font: 14px/1.55 var(--font);
 }
-#radar-panel[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
-#radar-panel::backdrop { background: #15223366 }
-#radar-panel .radar-head, #radar-panel .radar-compose { padding: 16px 20px }
+#radar-panel[open] { animation: radar-enter 180ms ease-out }
+#radar-panel::backdrop { background: #111c2e59; animation: radar-fade 180ms ease-out }
+@keyframes radar-enter { from { transform: translateX(36px); opacity: .65 } }
+@keyframes radar-fade { from { opacity: 0 } }
+#radar-panel .radar-shell { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
 #radar-panel .radar-head {
-  display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--separator);
+  display: flex; align-items: center; gap: 8px; padding: 14px 22px;
+  border-bottom: 1px solid var(--separator);
 }
-#radar-panel h2 { margin: 0 auto 0 0; font-size: 22px; color: var(--label) }
-#radar-panel .radar-log { overflow: auto; display: flex; flex-direction: column; padding: 20px; gap: 16px }
-#radar-panel .radar-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
-#radar-panel .radar-user { background: var(--fill); padding: 10px 14px; border-radius: 8px; align-self: flex-end; max-width: 90% }
-#radar-panel .radar-compose {
-  border-top: 1px solid var(--separator); padding-bottom: max(16px, env(safe-area-inset-bottom));
-}
-#radar-panel .radar-compose > div { display: flex; justify-content: flex-end; margin-top: 8px }
-#radar-panel textarea {
-  display: block; margin-top: 5px; width: 100%; resize: vertical; min-height: 72px; max-height: 32dvh;
-  font: inherit; font-size: 16px; color: var(--label); background: var(--bg);
-  border: 1px solid var(--separator); padding: 8px 10px; border-radius: 6px;
-}
+#radar-panel h2 { margin: 0 auto 0 0; font: 650 20px/1.2 var(--font); letter-spacing: -.4px; color: var(--label) }
 #radar-panel button {
-  font: 600 13px var(--font); min-height: 42px; padding: 0 12px;
+  font: 600 13px var(--font); min-height: 38px; padding: 0 11px;
   color: var(--label); background: var(--bg-3); border: 1px solid var(--separator);
-  border-radius: 6px; cursor: pointer;
+  border-radius: 6px; cursor: pointer; box-shadow: none; flex: none;
 }
-#radar-panel button[type="submit"] { color: white; background: var(--blue-fill) }
+#radar-panel button:hover:not(:disabled) { background: var(--fill) }
 #radar-panel button:disabled { opacity: .55; cursor: default }
-#radar-panel .radar-proposal { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--separator); border-radius: 6px }
-#radar-panel .radar-proposal p { margin: 0 }
-@media (max-width: 819px) {
-  .page-index .radar-launch { top: 104px; right: 12px }
+#radar-panel .radar-close { border-color: transparent; font-size: 22px; min-width: 40px }
+#radar-panel .radar-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 24px 22px }
+#radar-panel .radar-start { max-width: 360px; margin: clamp(12px, 5vh, 46px) 0 0 }
+#radar-panel .radar-start[hidden] { display: none }
+#radar-panel h3 { font: 620 25px/1.2 var(--font); letter-spacing: -.75px; margin: 0 0 8px }
+#radar-panel .radar-start p { margin: 0; color: var(--label-2) }
+#radar-panel .radar-suggestions { display: grid; gap: 8px; margin-top: 22px }
+#radar-panel .radar-suggestions button { text-align: left; white-space: normal; padding: 9px 12px; min-height: 44px }
+#radar-panel .radar-log { display: flex; flex-direction: column; gap: 20px }
+#radar-panel .radar-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
+#radar-panel .radar-author { display: block; margin-bottom: 5px; color: var(--label-2); font-size: 12px; font-weight: 650 }
+#radar-panel .radar-user { background: var(--fill); padding: 10px 13px; border-radius: 9px; align-self: flex-end; max-width: 88% }
+#radar-panel .radar-status { color: var(--label-2) }
+#radar-panel .radar-error { color: var(--red) }
+#radar-panel .radar-compose { padding: 14px 22px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--separator) }
+#radar-panel .radar-input { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--separator); border-radius: 9px; padding: 6px }
+#radar-panel .radar-input:focus-within { border-color: var(--blue) }
+#radar-panel textarea {
+  display: block; width: 100%; min-width: 0; resize: none; min-height: 38px; max-height: min(28dvh, 144px);
+  font: 16px/1.45 var(--font); color: var(--label); background: transparent;
+  border: 0; padding: 8px; outline: none;
+}
+#radar-panel :is(button[type="submit"], .radar-apply) {
+  color: white; background: var(--blue-fill); border-color: transparent;
+}
+#radar-panel :is(button[type="submit"], .radar-apply):hover:not(:disabled) { filter: brightness(1.14) }
+#radar-panel .radar-hint { margin: 6px 0 0; color: var(--label-3); font-size: 11px }
+#radar-panel .radar-proposal { padding: 13px; background: var(--fill); border: 1px solid var(--separator); border-radius: 8px }
+#radar-panel .radar-proposal p { margin: 0 0 10px }
+#radar-panel .radar-actions { display: flex; flex-wrap: wrap; gap: 8px }
+@media (max-width: 600px) {
+  #radar-panel { border-inline-start: 0 }
+  #radar-panel :is(.radar-head,.radar-scroll,.radar-compose) { padding-inline: 16px }
+}
+@media (pointer: coarse) {
+  #radar-panel .radar-hint { display: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  #radar-panel, #radar-panel::backdrop { animation: none }
 }
