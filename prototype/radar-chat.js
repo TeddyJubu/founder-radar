@@ -134,6 +134,24 @@ import '/radar-ui-sdk.js';
     scrollToLatest();
   }
 
+  function addViewShortcut(view) {
+    const target = new URL(view.href, location.origin);
+    if (target.origin !== location.origin) return;
+    const link = element('a', 'Open ' + view.label, 'radar-view-link');
+    link.href = target.href;
+    if (target.pathname === location.pathname) {
+      link.addEventListener('click', () => { dialog.open = false; });
+    } else {
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.setAttribute('aria-label', 'Open ' + view.label + ' in a new tab');
+    }
+    const control = document.createElement('ui-button');
+    control.append(link);
+    log.append(control);
+    scrollToLatest();
+  }
+
   dialog.addEventListener('openchange', updateComposer);
   clear.onclick = () => { reset(); input.focus(); };
   panel.querySelectorAll('.radar-suggestions button').forEach(button => {
@@ -159,6 +177,7 @@ import '/radar-ui-sdk.js';
       history.push({role: 'user', text}, {role: 'assistant', text: result.reply});
       history = history.slice(-8);
       if (result.proposal) addProposal(result.proposal);
+      if (result.view) addViewShortcut(result.view);
     } catch (error) {
       turn.remove();
       placeholder.remove();

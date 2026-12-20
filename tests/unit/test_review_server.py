@@ -554,3 +554,22 @@ def test_demo_can_see_a_read_only_user_management_preview(web):
     assert b'id="users-create"' not in page
     assert b'/auth/api/server/' not in page
     assert request(web, "GET", "/users", headers=demo)[0] == 403
+
+
+@pytest.mark.parametrize("role,key,href", [
+    ("authp/user", "settings", "/admin#settings"),
+    ("authp/user", "users", None),
+    ("authp/user authp/admin", "users", "/admin#users"),
+    ("authp/user authp/admin", "https://example.test/", None),
+])
+def test_radar_chat_shortcuts_are_allowlisted_and_respect_role(web, monkeypatch, role, key, href):
+    from radar.agents.codex import CodexRunner
+
+    monkeypatch.setattr(CodexRunner, "run", lambda *args, **kwargs: json.dumps({
+        "reply": "Here is the view.", "action": "open_view", "key": key, "value": "",
+    }))
+    headers = {"X-Token-User-Roles": role, "X-Token-User-Email": "user@example.test"}
+    code, answer = post(web, "/api/radar-chat", {"message": "Open a view"}, headers=headers)
+    assert code == 200
+    assert answer.get("view", {}).get("href") == href
+    assert "proposal" not in answer
