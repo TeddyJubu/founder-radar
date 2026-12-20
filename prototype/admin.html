@@ -438,9 +438,9 @@ td .empty { padding: var(--s4) 0; }
 }
 /* Room navigation and working surfaces */
 :root {
-  --blue:#205eaf; --blue-fill:#204f90; --label:#20242a; --label-2:#515963;
-  --label-3:#626b75; --bg-2:#fff; --separator:#dde1e5; --lift:none;
-  --r-card:0; --r-control:5px; --fill:#f2f4f6;
+  --blue:#255b91; --blue-fill:#203d59; --label:#182532; --label-2:#515f6c;
+  --label-3:#626b75; --bg-2:#fff; --separator:#e3e7eb; --lift:none;
+  --r-card:0; --r-control:5px; --fill:#f3f6f8;
 }
 @media(prefers-color-scheme:dark) {
   :root { --blue:#93bfff; --label:#e6e8eb; --label-2:#bbc1cb; --label-3:#a7b0ba;
@@ -449,42 +449,54 @@ td .empty { padding: var(--s4) 0; }
 }
 body { font-size:14px; line-height:1.5 }
 .wrap { padding-top:0; max-width:1280px }
-header.top { align-items:center; padding:0; min-height:58px; gap:10px; border-bottom:1px solid var(--separator) }
-.brand,h1 { font:600 15px/1.4 var(--font); letter-spacing:-.4px }
+header.top { align-items:center; padding:0; min-height:62px; gap:10px; border-bottom:1px solid var(--separator) }
+.brand,h1 { font:600 16px/1.4 var(--font); letter-spacing:-.4px }
 .brand::after { content:"/"; font-weight:400; color:var(--label-3); margin-left:10px }
 h1 { color:var(--label-2); font-weight:400 }
 .nav { margin-left:auto }
 .nav a { background:none; font-size:13px; font-weight:500; color:var(--label-2); border-radius:4px }
-.workspace { display:grid; grid-template-columns:160px minmax(0,1fr); gap:36px; padding-top:28px }
+.workspace { display:grid; grid-template-columns:174px minmax(0,1fr); gap:clamp(20px,3vw,44px); padding-top:28px }
 .tabs { position:sticky; top:20px; flex-direction:column; align-self:start; gap:2px; margin:0; padding:0; background:none; border-radius:0 }
-.tab { flex:none; text-align:left; min-height:38px; padding:0 12px; font-size:14px; font-weight:500; border-radius:5px }
+.tab { display:flex; align-items:center; gap:11px; flex:none; text-align:left; min-height:42px; padding:0 12px; font-size:14px; font-weight:500; border-radius:5px }
 .tab:hover,.tab[aria-selected=true] { background:var(--fill); color:var(--label) }
-.tab[aria-selected=true] { font-weight:650 }
+.tab[aria-selected=true] { font-weight:600; color:var(--blue) }
 .tab:focus-visible { outline-offset:-3px }
 .panel { grid-column:2 }
 .section-title,.detail-head h3 { font:630 20px/1.3 var(--font); letter-spacing:-.6px }
-.panel > h2:first-child { font-size:24px }
+.panel > h2:first-child,.run-head h2 { font-size:26px; letter-spacing:-.9px; margin:0 0 12px }
 .lede-sm,.summary,.desc { font-size:14px; line-height:1.5; max-width:78ch }
 .btn,.field,.mono-area { border-radius:5px; font-size:14px; min-height:38px }
 .btn { padding:0 14px }
 .btn-secondary,.btn-danger,#rescore-button { border:1px solid var(--separator); background:var(--bg-3) }
-#rescore-button { color:var(--label) }
+#rescore-button { color:white; background:var(--blue-fill); border-color:transparent }
 .btn:hover:not(:disabled) { border-color:var(--label-3) }
 .jump { display:flex; flex-wrap:wrap; gap:0 18px; margin:0 0 16px }
 .jump button,.stage-links button { font:500 13px var(--font); border:0; padding:7px 0; background:none; color:var(--blue); cursor:pointer }
 .jump button:hover,.linkbtn:hover { text-decoration:underline }
-#panel-flow > .toolbar { margin-bottom:4px }
-.glance { display:flex; gap:10px 30px; flex-wrap:wrap; margin:0; padding:12px 0; border-block:1px solid var(--separator) }
-.glance-item { display:flex; gap:8px; align-items:baseline; padding:0; font-size:14px; flex-wrap:wrap }
+.run-head h2 { color:var(--label); margin-bottom:4px }
+.run-head #flow-meta { font-size:12px }
+.run-head { margin-bottom:10px }
+.jump button { color:var(--label-2); font-size:13px }
+.jump button:hover { color:var(--blue) }
+.jump { margin-bottom:10px }
+#toggle-stages { margin-left:auto; color:var(--blue) }
+.glance { display:flex; gap:10px 30px; flex-wrap:wrap; margin:0; padding:14px 16px; background:var(--fill); border-radius:7px }
+.glance-item { background:transparent; display:flex; gap:8px; align-items:baseline; padding:0; font-size:14px; flex-wrap:wrap }
 .glance-label,.glance-sub { font-size:13px; font-weight:400; color:var(--label-2); margin:0 }
-.glance-value { font:600 14px/1.5 var(--font); margin:0 }
+.glance-value { font:600 16px/1.4 var(--font); margin:0; font-variant-numeric:tabular-nums }
 .pipeline { margin:0; padding:0 }
 .stage + .stage { margin:0 }
 .stage + .stage::before { display:none }
-.stage-card { border-bottom:1px solid var(--separator); padding:14px 0; align-items:start;
+.stage-card { border-bottom:1px solid var(--separator); padding:13px 6px; align-items:center;
   grid-template-columns:minmax(150px,1.3fr) minmax(0,4fr) 100px; gap:14px }
 .stage-card summary { cursor:pointer; font-size:15px; font-weight:620; letter-spacing:-.3px }
-.stage-card summary::marker { color:var(--label-3); font-size:11px }
+.stage-card summary { list-style:none; display:flex; align-items:center; gap:11px; min-height:34px }
+.stage-card summary::-webkit-details-marker { display:none }
+.stage-card summary::before { content:""; width:6px; height:6px; border:solid var(--label-3); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); flex:none }
+.stage-card details[open] summary::before { transform:rotate(135deg) }
+.stage-card:has(details[open]) { background:color-mix(in srgb,var(--fill) 60%,transparent) }
+.stage-card summary:hover { color:var(--blue) }
+.stage-card .pills,.stage-card .summary { padding-left:18px }
 .stage-card details[open] { grid-column:1/-1 }
 .stage-card details[open] + .stats { grid-column:1/3 }
 .summary { margin:8px 0 }
@@ -494,7 +506,7 @@ h1 { color:var(--label-2); font-weight:400 }
 .stat:only-child { flex-basis:100% }
 @media(min-width:820px) and (max-width:1080px) { .stat { flex-basis:calc(33.333% - 12px) } }
 .stat dt { line-height:1.35 }
-.stat dd { font-size:15px; font-weight:550; line-height:1.4; overflow-wrap:anywhere }
+.stat dd { font-size:16px; font-weight:600; letter-spacing:-.35px; line-height:1.4; overflow-wrap:anywhere }
 .stage-links { display:grid; margin:0 }
 .stage-links button { text-align:right; margin:0; padding:3px 0 }
 .tile { padding:12px 0; border-top:1px solid var(--separator) }
@@ -516,8 +528,21 @@ h1 { color:var(--label-2); font-weight:400 }
 .filter input { max-width:400px; background:var(--bg-3) }
 .table-wrap { max-height:70vh; scroll-padding-top:46px; border:0; border-bottom:1px solid var(--separator) }
 table { font-size:13px; line-height:1.5 }
-th { position:sticky; top:0; z-index:1; font-size:12px; letter-spacing:0; background:var(--fill); padding:10px }
-td { overflow-wrap:anywhere; padding:10px }
+th { position:sticky; top:0; z-index:1; font-size:12px; letter-spacing:0; background:var(--fill); padding:11px 10px }
+td { overflow-wrap:anywhere; padding:12px 10px }
+tbody tr:hover td,.prompt-item:hover { background:var(--fill) }
+.prompt-item[aria-current=true] .pi-label { color:var(--blue) }
+.prompt-item { padding:14px 12px }
+.field,.mono-area { border-color:color-mix(in srgb,var(--separator) 80%,var(--label-3)); border-radius:6px }
+.filter input { padding-left:36px }
+.filter { position:relative }
+.filter::before { position:absolute; pointer-events:none; content:""; width:10px; height:10px; top:13px; left:13px; border:1.5px solid var(--label-3); border-radius:50% }
+.filter::after { position:absolute; pointer-events:none; content:""; width:6px; height:1.5px; background:var(--label-3); transform:rotate(45deg); left:23px; top:25px }
+#panel-settings > .jump { padding-bottom:6px }
+#panel-settings .focus-now { font-size:15px; margin:16px 0 }
+#panel-backups .lede-sm { max-width:85ch }
+#panel-changes .filter { margin-top:16px }
+#panel-changes .tag { background:var(--fill); color:var(--label) }
 .pill,.badge,.tag { border-radius:3px; padding:2px 5px; font-weight:500 }
 #panel-backups > p:nth-of-type(2),#backups-hold { color:var(--orange) }
 #panel-backups td button { color:var(--red); background:none; border:1px solid var(--separator); min-height:34px; font-size:13px }
@@ -530,6 +555,7 @@ td { overflow-wrap:anywhere; padding:10px }
   html { scroll-padding-top:60px }
   .workspace { display:block; padding:0 }
   .tabs { flex-direction:row; top:0; z-index:10; justify-content:space-between; background:var(--bg-2); margin-bottom:18px; border-bottom:1px solid var(--separator) }
+  .tab svg { display:none }
   .tab { padding:0 2px; font-size:clamp(11px,3.2vw,14px); min-height:46px; border-radius:0 }
   .tab[aria-selected=true] { box-shadow:inset 0 -2px var(--blue); background:none }
   .savebar { top:46px; gap:6px }
@@ -555,7 +581,17 @@ td { overflow-wrap:anywhere; padding:10px }
   header.top { gap:4px 10px; padding-top:12px }
   .field,.mono-area { font-size:16px }
   .savebar .grow { flex-basis:100% }
-  .glance { gap:5px 16px }
+  .glance { gap:5px 14px; padding:12px }
+  .glance-label,.glance-sub { font-size:12px }
+  .glance-value { font-size:14px }
+  .run-head .meta { flex:1 1 140px }
+  .run-head h2 { font-size:23px }
+  .run-head #flow-meta { line-height:1.6 }
+  .config-id { display:block }
+  #panel-changes .toolbar { margin-top:-47px; margin-bottom:18px }
+  .jump { column-gap:14px }
+  .stage-card { padding-inline:0 }
+  .stat { flex-basis:calc(50% - 10px) }
   .glance-item:first-child { width:100% }
   .stage-links { max-width:115px; justify-content:end; gap:0 }
 }
@@ -578,30 +614,32 @@ td { overflow-wrap:anywhere; padding:10px }
 
   <main class="workspace">
   <div class="tabs" role="tablist" aria-label="Control room sections" id="tablist">
-    <button type="button" role="tab" class="tab" id="tab-flow" aria-controls="panel-flow" data-tab="flow" data-testid="tab-flow" aria-selected="false" tabindex="-1">Flow</button>
-    <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings" data-testid="tab-settings" aria-selected="false" tabindex="-1">Settings</button>
-    <button type="button" role="tab" class="tab" id="tab-prompts" aria-controls="panel-prompts" data-tab="prompts" data-testid="tab-prompts" aria-selected="false" tabindex="-1">Prompts</button>
-    <button type="button" role="tab" class="tab" id="tab-changes" aria-controls="panel-changes" data-tab="changes" data-testid="tab-changes" aria-selected="false" tabindex="-1">Changes</button>
-    <button type="button" role="tab" class="tab" id="tab-backups" aria-controls="panel-backups" data-tab="backups" data-testid="tab-backups" aria-selected="false" tabindex="-1">Backups</button>
+    <button type="button" role="tab" class="tab" id="tab-flow" aria-controls="panel-flow" data-tab="flow" data-testid="tab-flow" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Flow</button>
+    <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings" data-testid="tab-settings" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h5m4 0h7M4 18h9m4 0h3M4 12h1m4 0h11 M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M9 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Settings</button>
+    <button type="button" role="tab" class="tab" id="tab-prompts" aria-controls="panel-prompts" data-tab="prompts" data-testid="tab-prompts" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v13H9l-5 4V4z M8 9h8m-8 4h5"/></svg>Prompts</button>
+    <button type="button" role="tab" class="tab" id="tab-changes" aria-controls="panel-changes" data-tab="changes" data-testid="tab-changes" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v5h5 M3.5 10a8.5 8.5 0 1 1 1 6 M12 7v5l3 2"/></svg>Changes</button>
+    <button type="button" role="tab" class="tab" id="tab-backups" aria-controls="panel-backups" data-tab="backups" data-testid="tab-backups" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v5H3z M5 9v11h14V9 M10 13h4"/></svg>Backups</button>
   </div>
 
   <!-- ─────────────────────────────────────────────── 1. Flow -->
   <section class="panel" id="panel-flow" role="tabpanel" aria-labelledby="tab-flow" data-testid="panel-flow" hidden>
-    <h2 class="section-title">Daily run</h2>
-
-    <div class="toolbar">
-      <div class="meta" id="flow-meta"></div>
+    <div class="toolbar run-head">
+      <div class="meta">
+        <h2 class="section-title">Daily run</h2>
+        <div id="flow-meta"></div>
+      </div>
       <button type="button" class="btn" id="rescore-button" data-testid="rescore-button" title="Recalculates scores from the current settings. No AI, no network.">Rescore now</button>
       <p class="msg toolbar-msg" id="flow-msg" role="status" hidden></p>
     </div>
 
-    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="pipeline">Stages</button><button type="button" class="ro-ok" data-jump="runs-title">Recent runs</button><button type="button" class="ro-ok" data-jump="latest-title">Source results</button><button type="button" class="ro-ok" data-jump="now-title">Current totals</button></nav>
+    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="pipeline">Stages</button><button type="button" class="ro-ok" data-jump="runs-title">Recent runs</button><button type="button" class="ro-ok" data-jump="latest-title">Source results</button><button type="button" class="ro-ok" data-jump="now-title">Current totals</button><button type="button" class="ro-ok" id="toggle-stages" aria-controls="pipeline" disabled>Expand all</button></nav>
     <div id="flow-body"><p class="empty">Loading the flow…</p></div>
   </section>
 
   <!-- ─────────────────────────────────────────────── 2. Settings -->
   <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" data-testid="panel-settings" hidden>
-    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="focus-box">Fund focus</button><button type="button" class="ro-ok" data-jump="codex-card">AI connection</button><button type="button" class="ro-ok" data-jump="values-title">Settings</button><button type="button" class="ro-ok" data-jump="sources-title">Sources</button><button type="button" class="ro-ok" data-jump="add-source">Add source</button><button type="button" class="ro-ok" data-jump="funds-title">Funds</button></nav>
+    <h2 class="section-title">Settings</h2>
+    <nav class="jump" aria-label="In this section"><button type="button" class="ro-ok" data-jump="focus-box">Fund focus</button><button type="button" class="ro-ok" data-jump="codex-card">AI connection</button><button type="button" class="ro-ok" data-jump="values-title">Run settings</button><button type="button" class="ro-ok" data-jump="sources-title">Sources</button><button type="button" class="ro-ok" data-jump="add-source">Add source</button><button type="button" class="ro-ok" data-jump="funds-title">Funds</button></nav>
     <div id="sheet-banner" class="banner-sheet" role="status" hidden></div>
 
     <section class="focus-box" id="focus-box" data-testid="focus-box">
@@ -647,7 +685,7 @@ td { overflow-wrap:anywhere; padding:10px }
       <p class="msg err" id="codex-error" role="alert" hidden data-testid="codex-error"></p>
     </section>
 
-    <h2 class="section-title" id="values-title">Settings</h2>
+    <h2 class="section-title" id="values-title">Run settings</h2>
     <p class="lede-sm">Save applies only to edited rows.</p>
 
     <div class="settings-group">
@@ -1000,7 +1038,7 @@ function todayQaMessage(d) {
     var hash = d.active_config_hash ? String(d.active_config_hash).slice(0, 12) : null;
     $('flow-meta').innerHTML =
       'Updated ' + esc(fmtDate(d.generated_at)) +
-      (hash ? ' · config <code>' + esc(hash) + '</code>' : ' · no active config yet');
+      (hash ? ' <span class="config-id">Config <code>' + esc(hash) + '</code></span>' : ' · no active config yet');
 
     var stages = d.stages || [];
     var stageHtml = stages.map(function (s) {
@@ -1098,6 +1136,20 @@ function todayQaMessage(d) {
       '<h2 class="section-title" id="now-title">Current totals</h2>' +
       '<div class="tiles">' + tiles + '</div>';
   }
+
+  function syncStageToggle() {
+    var stages = $('flow-body').querySelectorAll('details');
+    var toggle = $('toggle-stages');
+    toggle.disabled = !stages.length;
+    toggle.textContent = stages.length && !$('flow-body').querySelector('details:not([open])')
+      ? 'Collapse all' : 'Expand all';
+  }
+  $('flow-body').addEventListener('toggle', syncStageToggle, true);
+  $('toggle-stages').onclick = function () {
+    var expand = !!$('flow-body').querySelector('details:not([open])');
+    $('flow-body').querySelectorAll('details').forEach(function (stage) { stage.open = expand; });
+    syncStageToggle();
+  };
 
   function glanceItem(label, value, sub) {
     return '<div class="glance-item"><span class="glance-label">' + esc(label) + '</span>' +
@@ -2330,6 +2382,7 @@ function todayQaMessage(d) {
     new MutationObserver(function () { labelTable(table); }).observe(table.tBodies[0], {childList:true});
   });
   new MutationObserver(function () {
+    syncStageToggle();
     $('flow-body').querySelectorAll('table').forEach(labelTable);
   }).observe($('flow-body'), {childList:true});
 
