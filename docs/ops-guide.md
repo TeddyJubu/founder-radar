@@ -402,51 +402,27 @@ secret; the enrolled credentials live in `/var/lib/caddy/authp/users.json` on th
 server. `https://hermes.<the review host>/` is a TLS alias for the same
 review UI (not the Hermes Agent control plane) and uses the same login —
 the session cookie is per-hostname, so each alias signs in once itself.
-To change the password, on the server:
+Use **Dashboard → Change password** or **Users → Change my password** to
+open the portal profile. The installer uses `RADAR_WEB_PASS_HASH` to seed
+the owner on initial setup. Reloading Caddy preserves later profile changes.
 
-```bash
-caddy hash-password --plaintext 'your-new-password'   # prints a bcrypt hash
-```
+### Team accounts
 
-Put that hash into `RADAR_WEB_PASS_HASH` in `/opt/founder-radar/.env` (the
-username is `RADAR_WEB_USER` in the same file), then re-run the installer —
-`systemctl restart caddy` alone is not enough, because the portal reads the
-derived `bcrypt:COST:` import from `/etc/caddy/security.env`, which only
-`deploy/install.sh` rewrites:
+Sign in as the administrator and open **Users** at `/users`. Choose **Add user**,
+enter a username and email, and choose the minimum access needed.
 
-```bash
-sudo bash /opt/founder-radar/app/deploy/install.sh
-```
+- **Read** grants `authp/user` and allows viewing the Radar pages.
+- **Read + write** also grants `radar/writer` for reviews and routine Control
+  room changes, including settings, sources, funds and prompts.
+- Only administrators can manage accounts, AI connections and restores.
+  Users cannot grant the `authp/admin` role through this page.
 
-Never write the plaintext password into the repo, a chat thread, or anywhere
-that is not the server itself — the same rule as the Google service-account
-key (README). Share the new password with team members over a channel that is
-not this repo.
-
-### Member accounts (read-only)
-
-`RADAR_WEB_USER` is the admin: it can see everything and change everything
-(verdicts, Settings, Sources, prompts, backups). Everyone else should get a
-**member** account, which can open Today, Kept, the Dashboard and the Control
-room but cannot change anything — the proxy refuses any POST/PUT/PATCH/DELETE
-from a non-admin session with a 403.
-
-The admin creates member logins in the built-in Security Manager:
-
-1. Sign in as the admin, then open `https://<the review host>/auth/operator/`
-   (the portal also links it for admins).
-2. **Users → local realm → Create user**: username, name, email.
-3. Give the new account the role `authp/user` (optionally plus `authp/member`
-   as a label). Never grant `authp/admin` — that role alone is what permits
-   writes and opens Security Manager itself.
-4. Share the generated password privately. The member enrolls their own TOTP
-   authenticator on first login, same as the admin.
-
-Members keep self-service at `/auth/profile/` (password, extra authenticators).
-Removing or disabling a member is done in the same Security Manager Users
-screen; accounts live in `/var/lib/caddy/authp/users.json` and survive
-redeploys.
-
+Save the generated password before closing the dialog and share it privately.
+Each person sets up their own authenticator at sign-in. **Edit access** changes
+permissions. **Reset password** generates a replacement. **Delete** removes the
+login and keeps shared company data. Existing sessions can retain the access
+they had at sign-in until expiry (up to eight hours). Test changes in a fresh
+session. The owner and host-provisioned demo account are protected in this UI.
 
 ### Incomplete morning checks
 

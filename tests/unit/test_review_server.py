@@ -47,7 +47,7 @@ def test_dashboard_account_options(web, roles, manage_users):
         assert response.status == 200
         assert 'href="/auth/profile/"' in page
         assert "Change password" in page
-        assert ('href="/auth/operator/"' in page) is manage_users
+        assert ('href="/users"' in page) is manage_users
         assert "{{ACCOUNT_MANAGEMENT}}" not in page
     finally:
         client.close()
@@ -460,7 +460,7 @@ def test_undo_skips_the_sheet_when_the_decision_never_reached_it(web, sheet_on):
 @pytest.mark.parametrize("path,active", [
     ("/?fund=all", "today"), ("/kept", "kept"), ("/dashboard?m=2026-10", "dashboard"),
     ("/admin", "admin"), ("/help", "help"), ("/ops", "help"),
-    ("/onboarding", "onboarding"), ("/issues", "issues"),
+    ("/onboarding", "onboarding"),
 ])
 def test_shared_navigation(web, path, active):
     from selectolax.parser import HTMLParser
@@ -473,10 +473,36 @@ def test_shared_navigation(web, path, active):
         doc = HTMLParser(response.read().decode())
         links = doc.css(".site-header nav a")
         assert [a.attributes["href"] for a in links] == [
-            "/", "/kept", "/dashboard", "/admin", "/issues", "/onboarding", "/help",
+            "/", "/kept", "/dashboard", "/admin", "/onboarding", "/help",
         ]
         assert [a.attributes["data-testid"] for a in links
                 if a.attributes.get("aria-current") == "page"] == [f"nav-{active}"]
         assert len(doc.css("#kept-badge")) == 1
     finally:
         client.close()
+
+
+@pytest.mark.parametrize("roles,allowed", [
+    ("authp/user authp/admin", True), ("authp/user", False),
+    ("authp/user radar/writer", False), ("", False),
+])
+def test_users_page_is_admin_only(web, roles, allowed):
+    headers = {"X-Token-User-Roles": roles}
+    _, header = request(web, "GET", "/", headers=headers)
+    assert (b'data-testid="nav-users"' in header) is allowed
+    assert b'href="/issues"' not in header
+    for path in ("/users", "/users.html"):
+        status, page = request(web, "GET", path, headers=headers)
+        assert status == (200 if allowed else 403)
+        assert (b'/auth/api/server/' in page) is allowed
+    assert get(web, "/issues")[0] == get(web, "/issues.html")[0] == 404
+
+
+def test_writer_can_review_but_cannot_manage_infrastructure(web):
+    reader = {"X-Token-User-Roles": "authp/user"}
+    writer = {"X-Token-User-Roles": "authp/user radar/writer"}
+    assert decide(web, web.ids[0], "unsure", headers=reader)[0] == 403
+    assert decide(web, web.ids[0], "unsure", headers=writer)[0] == 200
+    for headers in [reader, writer]:
+        for path in ("/api/admin/codex/connect", "/api/admin/backups/restore"):
+            assert post(web, path, {}, headers=headers)[0] == 403

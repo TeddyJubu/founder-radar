@@ -2143,6 +2143,9 @@ def make_handler(conn: sqlite3.Connection):
                 raise ValueError("a JSON object is expected")
             return body
 
+        def _roles(self) -> set[str]:
+            return set((self.headers.get("X-Token-User-Roles") or "").split())
+
         def _send(self, code: int, body: bytes, ctype: str) -> None:
             if ctype.startswith("text/html") and b"<!--APP_HEADER-->" in body:
                 path = urlsplit(self.path).path.removesuffix(".html")
@@ -2150,6 +2153,11 @@ def make_handler(conn: sqlite3.Connection):
                     path, path.lstrip("/")
                 )
                 header = (HERE / "header.html").read_text(encoding="utf-8")
+                header = header.replace(
+                    "<!--USERS_LINK-->",
+                    '<a href="/users" data-testid="nav-users">Users</a>'
+                    if "authp/admin" in self._roles() else "",
+                )
                 active = f'data-testid="nav-{current}"'
                 header = header.replace(active, active + ' aria-current="page"')
                 header = header.replace("{{COUNT}}", str(kept_count(conn)))
@@ -2173,10 +2181,10 @@ def make_handler(conn: sqlite3.Connection):
             to the loopback port (tests, curl, local dev) — that path has
             always had full access, so it reports admin rather than member.
             """
-            roles = (self.headers.get("X-Token-User-Roles") or "").split()
-            admin = not roles or "authp/admin" in roles or "admin" in roles
+            roles = self._roles()
+            admin = not roles or "authp/admin" in roles
             return {
-                "role": "admin" if admin else "member",
+                "role": "admin" if admin else "writer" if "radar/writer" in roles else "member",
                 "name": self.headers.get("X-Token-User-Name") or "",
                 "email": self.headers.get("X-Token-User-Email") or "",
             }
@@ -2215,15 +2223,18 @@ def make_handler(conn: sqlite3.Connection):
                 roles = (self.headers.get("X-Token-User-Roles") or "").split()
                 page = page.replace(
                     "{{ACCOUNT_MANAGEMENT}}",
-                    '<a href="/auth/operator/" data-testid="manage-users">'
+                    '<a href="/users" data-testid="manage-users">'
                     'User management</a>' if "authp/admin" in roles else "",
                 )
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             elif self.path in ("/help", "/help.html", "/ops"):
                 self._send(200, (HERE / "help.html").read_bytes(),
                            "text/html; charset=utf-8")
-            elif urlsplit(self.path).path in ("/issues", "/issues.html"):
-                self._send(200, (HERE / "issues.html").read_bytes(),
+            elif urlsplit(self.path).path in ("/users", "/users.html"):
+                if "authp/admin" not in self._roles():
+                    self._send(403, b"Administrator access required", "text/plain")
+                    return
+                self._send(200, (HERE / "users.html").read_bytes(),
                            "text/html; charset=utf-8")
             elif self.path == "/tokens.css":
                 self._send(200, (HERE / "tokens.css").read_bytes(),
@@ -2255,6 +2266,13 @@ def make_handler(conn: sqlite3.Connection):
             else:
                 self._send(404, b"not found", "text/plain")
                 return
+            roles = self._roles()
+            if roles and "authp/admin" not in roles:
+                if "radar/writer" not in roles or urlsplit(self.path).path.startswith(
+                    ("/api/admin/codex/", "/api/admin/backups/")
+                ):
+                    self._json(403, {"error": "Insufficient access"})
+                    return
             refusal = write_request_refusal(self.headers)
             if refusal is not None:
                 self._json(refusal[0], {"error": refusal[1]})

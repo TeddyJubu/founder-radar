@@ -111,9 +111,14 @@ def _assert_caddy_has_no_committed_password(text: str) -> None:
     # Credentials must come from the environment, never the committed file.
     assert "security {" in text, "the web surface lost its auth portal"
     assert "authentication portal radar_portal" in text
-    # Two policies: reads for any signed-in account, writes admin-only.
+    # Separate policies for readers, writers and account administrators.
     assert "authorization policy radar_read_policy" in text
     assert "authorization policy radar_write_policy" in text
+    assert "authorization policy radar_admin_policy" in text
+    assert "allow roles authp/admin radar/writer" in text
+    assert "authorize with radar_admin_policy" in text
+    assert "publicIssues" not in text
+    assert "password \"{$RADAR_AUTHP_PASS}\" overwrite" not in text
     assert "allow roles authp/user authp/admin" in text
     assert "allow roles authp/admin" in text
     assert "authenticate with radar_portal at /auth" in text
@@ -186,8 +191,8 @@ def test_hermes_host_is_tls_alias_to_review_ui():
     _assert_caddy_has_no_committed_password(text)
     assert "{$RADAR_WEB_DOMAIN}, {$HERMES_WEB_DOMAIN}" in text
     assert "reverse_proxy 127.0.0.1:8787" in text
-    # Two proxies, both to the app: the write route and the read route.
-    assert text.count("reverse_proxy 127.0.0.1:8787") == 2
+    # Admin, write and read routes all terminate at the same app.
+    assert text.count("reverse_proxy 127.0.0.1:8787") == 3
     assert "HERMES_DASHBOARD_UPSTREAM" not in text
     # No second reverse_proxy target (legacy control-plane port).
     assert "127.0.0.1:91" not in text

@@ -556,6 +556,8 @@ tbody tr:hover td,.prompt-item:hover { background:var(--fill) }
   .glance-item:first-child { width:100% }
   .stage-links { max-width:115px; justify-content:end; gap:0 }
 }
+body.writer :is(.codex-actions, #backups-release, [data-action="restore-db"], [data-action="rollback-code"]) { display:none }
+body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator manages connections and restores."; color:var(--label-2); font-size:13px }
 </style>
 </head>
 <body class="page-admin">
@@ -2243,12 +2245,16 @@ function todayQaMessage(d) {
   window.addEventListener('hashchange', function () { activate(tabFromHash()); });
 
   api('/api/me').then(function (me) {
+    if (me && me.role === 'writer') {
+      document.body.classList.add('writer');
+      return;
+    }
     if (!me || me.role !== 'member') return;
     READ_ONLY = true;
     document.body.classList.add('readonly');
     var note = $('readonly-note');
     note.textContent = 'Signed in as a member' + (me.name ? ' (' + me.name + ')' : '') +
-      ' — you can see everything here, but only an admin can change it.';
+      ' — you can see everything here, but you need write access to make changes.';
     note.hidden = false;
   }).catch(function () { /* no role endpoint — the proxy still enforces */ });
 

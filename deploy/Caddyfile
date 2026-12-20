@@ -37,7 +37,7 @@
 # Two-factor login is the caddy-security portal below (built binary, see
 # install.sh): factor one is RADAR_WEB_USER's password, factor two a TOTP
 # authenticator the reviewer enrolls at /auth/profile/ — `require mfa` makes
-# first login demand enrollment. The password hash still lives only in
+# first login demand enrollment. The bootstrap password hash comes from
 # /opt/founder-radar/.env; install.sh rewrites it as the authcrunch import
 # form (bcrypt:COST:<hash>) plus a session signing key into
 # /etc/caddy/security.env (mode 600, not in this repo). The identity store
@@ -57,7 +57,7 @@
 			user {$RADAR_WEB_USER} {
 				name "Founder Radar reviewer"
 				email {$RADAR_WEB_USER}@localdomain.local
-				password "{$RADAR_AUTHP_PASS}" overwrite
+				password "{$RADAR_AUTHP_PASS}"
 				roles authp/user authp/admin
 			}
 		}
@@ -88,11 +88,8 @@
 				action add role authp/admin
 			}
 		}
-		# Anyone signed in may read; only authp/admin may send a request that
-		# changes state. Member accounts are ordinary authp/user logins (plus a
-		# cosmetic authp/member tag) created in Security Manager — they reach
-		# the pages and JSON reads but every POST/PUT/PATCH/DELETE is refused
-		# here at the proxy, before it can touch the app.
+		# The configured password seeds the owner. Profile changes persist on reload.
+		# Writers can review and edit Radar but cannot manage identities or infrastructure.
 		authorization policy radar_read_policy {
 			set auth url /auth/
 			crypto key verify {$RADAR_AUTHP_KEY}
@@ -102,11 +99,17 @@
 			inject headers with claims
 			allow roles authp/user authp/admin
 		}
-		authorization policy radar_write_policy {
+		authorization policy radar_admin_policy {
 			set auth url /auth/
 			crypto key verify {$RADAR_AUTHP_KEY}
 			inject headers with claims
 			allow roles authp/admin
+		}
+		authorization policy radar_write_policy {
+			set auth url /auth/
+			crypto key verify {$RADAR_AUTHP_KEY}
+			inject headers with claims
+			allow roles authp/admin radar/writer
 		}
 	}
 }
@@ -114,21 +117,9 @@
 {$RADAR_WEB_DOMAIN}, {$HERMES_WEB_DOMAIN} {
 	encode gzip
 
-	@publicIssues {
-		path /issues /issues.html
-		method GET HEAD
-	}
-	handle @publicIssues {
-		root * /opt/founder-radar/app/prototype
-		rewrite * /issues.html
-		file_server
-		header {
-			Cache-Control "no-store"
-			X-Content-Type-Options "nosniff"
-			X-Frame-Options "DENY"
-			Referrer-Policy "no-referrer"
-			-Server
-		}
+	@removedIssues path /issues /issues.html
+	handle @removedIssues {
+		respond 404
 	}
 
 	# Teaching guide — public, static, no password.
@@ -157,9 +148,19 @@
 		authenticate with radar_portal at /auth
 	}
 
-	# Writes (verdicts, undo, review-again, every /api/admin/* change) are
-	# POSTs; the app answers GET/HEAD only for reads. Members get the same
-	# pages but this route rejects their writes with the portal's 403.
+	@privileged path /users /users.html /api/admin/codex/* /api/admin/backups/*
+	route @privileged {
+		authorize with radar_admin_policy
+		header {
+			Cache-Control "no-store"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			-Server
+		}
+		reverse_proxy 127.0.0.1:8787
+	}
+
 	@writes method POST PUT PATCH DELETE
 	route @writes {
 		authorize with radar_write_policy
