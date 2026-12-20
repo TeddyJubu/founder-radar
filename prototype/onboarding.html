@@ -16,23 +16,6 @@
 
 .page { max-width: 720px; margin: 0 auto; padding: 0 var(--s5) var(--s8); }
 
-.nav {
-  position: sticky; top: 0; z-index: 10;
-  display: flex; align-items: center; gap: var(--s3);
-  padding: var(--s4) 0;
-  background: var(--material);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 0.5px solid var(--separator);
-  margin: 0 calc(var(--s5) * -1) var(--s6);
-  padding-left: var(--s5); padding-right: var(--s5);
-}
-.nav .brand { font-size: var(--headline); font-weight: 600; margin-right: auto; }
-.nav a {
-  font-size: var(--subhead); color: var(--blue); text-decoration: none;
-  padding: 7px var(--s3); border-radius: 999px; background: var(--fill);
-}
-.nav a:hover { background: color-mix(in srgb, var(--blue) 14%, var(--fill)); }
 
 .hero { padding: var(--s6) 0 var(--s7); }
 .hero h1 {
@@ -139,17 +122,12 @@ figcaption {
 
 @media (max-width: 640px) {
   .page { padding: 0 var(--s4) var(--s7); }
-  .nav { margin-left: calc(var(--s4) * -1); margin-right: calc(var(--s4) * -1);
-         padding-left: var(--s4); padding-right: var(--s4); }
   .hero h1 { font-size: 32px; line-height: 38px; }
   .hero p { font-size: var(--headline); line-height: 24px; }
   .fund-row { flex-direction: column; gap: var(--s1); }
   .fund-row .nm { width: auto; }
 }
 .page { max-width: 780px; }
-.nav { border-bottom-width: 1px; gap: var(--s4); }
-.nav .brand { letter-spacing: -0.025em; }
-.nav a { flex: none; border-radius: var(--r-control); padding: 9px 14px; font-weight: 500; line-height: 22px; }
 .hero { padding: 48px 0 56px; }
 .hero h1 { font-size: clamp(36px, 6vw, 48px); line-height: 1.12; font-weight: 650; letter-spacing: -0.045em; margin-bottom: var(--s5); text-wrap: balance; }
 .hero p { max-width: 43ch; line-height: 1.55; }
@@ -172,15 +150,12 @@ figcaption { padding-top: var(--s4); border-top: 1px solid var(--separator); mar
 .fund-row { border: 0; border-bottom: 1px solid var(--separator); border-radius: 0; background: transparent; padding: var(--s4) 0; gap: var(--s5); }
 .fund-row .rule { line-height: 1.55; }
 .expect { gap: var(--s3); }
-.expect div { padding: var(--s4) var(--s5); line-height: 1.55; border-left: 2px solid color-mix(in srgb, var(--orange) 55%, var(--separator)); border-radius: 0 var(--r-control) var(--r-control) 0; }
+.expect div { padding: var(--s4) var(--s5); line-height: 1.55;  border-radius: 0 var(--r-control) var(--r-control) 0; }
 .expect b { margin-bottom: var(--s1); }
 a { text-underline-offset: 3px; }
 .cta { padding: 18px var(--s5); margin-top: 48px; box-shadow: var(--shadow-card); }
 .cta:hover { background: color-mix(in srgb, var(--blue-fill) 88%, #000); }
 @media (max-width: 640px) {
-  .nav { gap: var(--s2); }
-  .nav .brand { font-size: 15px; line-height: 20px; }
-  .nav a { font-size: 13px; padding: 9px 10px; }
   .hero { padding: var(--s5) 0 var(--s7); }
   .hero h1 { margin-bottom: var(--s4); }
   .hero p { font-size: 18px; line-height: 1.55; }
@@ -199,13 +174,11 @@ a { text-underline-offset: 3px; }
 }
 </style>
 </head>
-<body>
+<body class="page-onboarding">
+<!--APP_HEADER-->
 <div class="page" data-testid="onboarding">
 
-  <nav class="nav">
-    <span class="brand">UK Founder Radar</span>
-    <a href="/" data-testid="nav-today">Open Today →</a>
-  </nav>
+
 
   <div class="hero">
     <h1>Find them first.</h1>

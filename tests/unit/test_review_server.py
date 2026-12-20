@@ -455,3 +455,28 @@ def test_undo_skips_the_sheet_when_the_decision_never_reached_it(web, sheet_on):
 
     assert status == 200 and body["sheet_sync"] == "skipped"
     assert web.verdicts(cid) == []
+
+
+@pytest.mark.parametrize("path,active", [
+    ("/?fund=all", "today"), ("/kept", "kept"), ("/dashboard?m=2026-10", "dashboard"),
+    ("/admin", "admin"), ("/help", "help"), ("/ops", "help"),
+    ("/onboarding", "onboarding"), ("/issues", "issues"),
+])
+def test_shared_navigation(web, path, active):
+    from selectolax.parser import HTMLParser
+
+    client = http.client.HTTPConnection("127.0.0.1", web.port)
+    try:
+        client.request("GET", path)
+        response = client.getresponse()
+        assert response.status == 200
+        doc = HTMLParser(response.read().decode())
+        links = doc.css(".site-header nav a")
+        assert [a.attributes["href"] for a in links] == [
+            "/", "/kept", "/dashboard", "/admin", "/issues", "/onboarding", "/help",
+        ]
+        assert [a.attributes["data-testid"] for a in links
+                if a.attributes.get("aria-current") == "page"] == [f"nav-{active}"]
+        assert len(doc.css("#kept-badge")) == 1
+    finally:
+        client.close()

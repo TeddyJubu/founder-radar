@@ -818,7 +818,7 @@ def render_kept_intro(conn: sqlite3.Connection) -> str:
         f'saved in this app and mirrored to the Google Sheet&rsquo;s Verdict '
         f'column when configured. A full <code>sync-sheet</code> run catches '
         f'up any missed write. '
-        f'<a class="lnk" href="/help" data-testid="nav-help">How the parts connect</a>.'
+        f'<a class="lnk" href="/help" data-testid="sync-help">How the parts connect</a>.'
         f'</p>'
     )
 
@@ -2144,6 +2144,16 @@ def make_handler(conn: sqlite3.Connection):
             return body
 
         def _send(self, code: int, body: bytes, ctype: str) -> None:
+            if ctype.startswith("text/html") and b"<!--APP_HEADER-->" in body:
+                path = urlsplit(self.path).path.removesuffix(".html")
+                current = {"/": "today", "/index": "today", "/ops": "help"}.get(
+                    path, path.lstrip("/")
+                )
+                header = (HERE / "header.html").read_text(encoding="utf-8")
+                active = f'data-testid="nav-{current}"'
+                header = header.replace(active, active + ' aria-current="page"')
+                header = header.replace("{{COUNT}}", str(kept_count(conn)))
+                body = body.replace(b"<!--APP_HEADER-->", header.encode("utf-8"), 1)
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))

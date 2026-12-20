@@ -18,7 +18,7 @@ def test_issues_snapshot_covers_findings_and_limits():
 
 
 def test_issues_navigation_and_explicit_route():
-    page = (ROOT / "prototype/index.html").read_text()
+    page = (ROOT / "prototype/header.html").read_text()
     server = (ROOT / "prototype/server.py").read_text()
     assert 'href="/issues"' in page
     assert 'in ("/issues", "/issues.html")' in server

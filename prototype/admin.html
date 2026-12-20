@@ -35,26 +35,6 @@ body {
 }
 @media (min-width: 720px) { .wrap { padding: var(--s6) var(--s5) var(--s8); } }
 
-/* ───────────────────────────── header: title, one line of help, page links */
-header.top {
-  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3) var(--s4);
-  padding-bottom: var(--s4);
-}
-.top-title { min-width: 0; flex: 1 1 280px; }
-h1 {
-  font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; margin: 0;
-}
-@media (min-width: 720px) { h1 { font-size: var(--large-title); line-height: var(--large-title-lh); } }
-.top-sub { margin: var(--s1) 0 0; color: var(--label-2); font-size: var(--subhead); line-height: var(--subhead-lh); max-width: 60ch; }
-.nav { display: flex; gap: var(--s2); flex-wrap: wrap; }
-.nav a {
-  display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3);
-  border-radius: 999px; background: var(--bg-3); color: var(--blue);
-  font: 600 var(--subhead)/1 var(--font); text-decoration: none; box-shadow: var(--lift);
-  transition: background .2s var(--spring);
-}
-.nav a:hover { background: color-mix(in srgb, var(--blue) 10%, var(--bg-3)); }
-
 /* ───────────────────────────── tabs: a clear segmented control */
 .tabs {
   display: flex; gap: 4px; padding: 4px; margin: var(--s4) 0 var(--s5);
@@ -436,25 +416,9 @@ td .empty { padding: var(--s4) 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
-/* Room navigation and working surfaces */
-:root {
-  --blue:#255b91; --blue-fill:#203d59; --label:#182532; --label-2:#515f6c;
-  --label-3:#626b75; --bg-2:#fff; --separator:#e3e7eb; --lift:none;
-  --r-card:0; --r-control:5px; --fill:#f3f6f8;
-}
-@media(prefers-color-scheme:dark) {
-  :root { --blue:#93bfff; --label:#e6e8eb; --label-2:#bbc1cb; --label-3:#a7b0ba;
-    --bg-2:#181a1e; --bg-3:#181a1e; --separator:#383d45; --fill:#24282f }
-  :root:not([data-theme="light"]) { --lift:none }
-}
 body { font-size:14px; line-height:1.5 }
 .wrap { padding-top:0; max-width:1280px }
-header.top { align-items:center; padding:0; min-height:62px; gap:10px; border-bottom:1px solid var(--separator) }
-.brand,h1 { font:600 16px/1.4 var(--font); letter-spacing:-.4px }
-.brand::after { content:"/"; font-weight:400; color:var(--label-3); margin-left:10px }
-h1 { color:var(--label-2); font-weight:400 }
-.nav { margin-left:auto }
-.nav a { background:none; font-size:13px; font-weight:500; color:var(--label-2); border-radius:4px }
+
 .workspace { display:grid; grid-template-columns:174px minmax(0,1fr); gap:clamp(20px,3vw,44px); padding-top:28px }
 .tabs { position:sticky; top:20px; flex-direction:column; align-self:start; gap:2px; margin:0; padding:0; background:none; border-radius:0 }
 .tab { display:flex; align-items:center; gap:11px; flex:none; text-align:left; min-height:42px; padding:0 12px; font-size:14px; font-weight:500; border-radius:5px }
@@ -576,9 +540,6 @@ tbody tr:hover td,.prompt-item:hover { background:var(--fill) }
   td code,.wrapcell,.link-btn { white-space:normal; overflow-wrap:anywhere; min-width:0 }
 }
 @media(max-width:600px) {
-  .nav { width:100%; justify-content:space-between }
-  .nav a { padding:0 4px }
-  header.top { gap:4px 10px; padding-top:12px }
   .field,.mono-area { font-size:16px }
   .savebar .grow { flex-basis:100% }
   .glance { gap:5px 14px; padding:12px }
@@ -597,18 +558,11 @@ tbody tr:hover td,.prompt-item:hover { background:var(--fill) }
 }
 </style>
 </head>
-<body>
+<body class="page-admin">
+<!--APP_HEADER-->
 <div class="wrap" data-testid="control-room">
 
-  <header class="top">
-    <div class="brand">Founder Radar</div>
-    <h1>Control room</h1>
-    <nav class="nav" aria-label="Pages">
-      <a href="/" data-testid="nav-today">Today</a>
-      <a href="/kept" data-testid="nav-kept">Kept</a>
-      <a href="/dashboard" data-testid="nav-dashboard">Dashboard</a>
-    </nav>
-  </header>
+  <h1 class="visually-hidden">Control room</h1>
 
   <p class="msg" id="readonly-note" data-testid="readonly-note" hidden></p>
 

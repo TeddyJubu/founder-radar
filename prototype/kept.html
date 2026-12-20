@@ -7,23 +7,11 @@
 <title>Kept — UK Founder Radar</title>
 <link rel="stylesheet" href="/tokens.css">
 <style>
-:root {
-  --blue:#255b91; --label:#182532; --label-2:#515f6c; --separator:#e3e7eb;
-  --fill:#f3f6f8; --paper:#fff;
-}
-@media(prefers-color-scheme:dark) {
-  :root { --blue:#93bfff; --label:#e6e8eb; --label-2:#bbc1cb; --separator:#383d45;
-    --fill:#24282f; --paper:#181a1e }
-}
 [hidden] { display:none!important }
-body { background:var(--paper); font-size:14px; line-height:1.5 }
+body { background:var(--bg-3); font-size:14px; line-height:1.5 }
 .wrap { max-width:1280px; margin:auto; padding:0 24px 48px }
-header,nav,.heading,.tools,.views { display:flex; align-items:center; gap:12px }
-header { min-height:62px; border-bottom:1px solid var(--separator); font-size:16px; letter-spacing:-.4px }
-header span { color:var(--label-2) }
-nav { margin-left:auto; gap:24px; font-size:13px; letter-spacing:0 }
+.heading,.tools,.views { display:flex; align-items:center; gap:12px }
 a { color:var(--blue); text-decoration:none }
-nav a { color:var(--label-2); padding:10px 0 }
 a:hover { text-decoration:underline }
 .heading { justify-content:space-between; margin:30px 0 16px; align-items:baseline }
 h1 { margin:0; font-size:27px; letter-spacing:-.9px; line-height:1.2 }
@@ -31,7 +19,7 @@ details { color:var(--label-2); font-size:13px; max-width:54ch }
 summary { cursor:pointer; text-align:right }
 .kept-intro { margin:8px 0 0 }
 .views { border-bottom:1px solid var(--separator); gap:24px }
-button,input,select { color:var(--label); font:inherit; background:var(--paper); min-height:40px; border:1px solid var(--separator); border-radius:6px; padding:0 12px }
+button,input,select { color:var(--label); font:inherit; background:var(--bg-3); min-height:40px; border:1px solid var(--separator); border-radius:6px; padding:0 12px }
 button,select { cursor:pointer }
 .views button { display:flex; gap:7px; align-items:center; padding:0; min-height:44px; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--label-2) }
 .views button[aria-pressed=true] { color:var(--label); border-color:var(--blue); font-weight:600 }
@@ -84,8 +72,6 @@ tbody tr:is(:hover,:focus-within) { background:color-mix(in srgb,var(--fill) 65%
   .kept-name { font-size:17px }
 }
 @media(max-width:680px) {
-  header { padding-top:12px; flex-wrap:wrap; gap:4px 10px }
-  nav { width:100%; justify-content:space-between; gap:4px }
   .heading { margin:22px 0 12px; flex-wrap:wrap }
   h1 { font-size:23px }
   details[open] { width:100% }
@@ -100,17 +86,10 @@ tbody tr:is(:hover,:focus-within) { background:color-mix(in srgb,var(--fill) 65%
 }
 </style>
 </head>
-<body>
+<body class="page-kept">
+<!--APP_HEADER-->
 <div class="wrap" data-testid="kept">
-  <header>
-    <strong>Founder Radar</strong><span>/</span><span>Kept</span>
-    <nav aria-label="Pages">
-      <a href="/" data-testid="nav-today">Today</a>
-      <a href="/dashboard" data-testid="nav-dashboard">Dashboard</a>
-      <a href="/admin" data-testid="nav-admin">Control room</a>
-      <a href="/help" data-testid="nav-help-header">Help</a>
-    </nav>
-  </header>
+
   <main>
     <div class="heading">
       <h1>Kept companies</h1>

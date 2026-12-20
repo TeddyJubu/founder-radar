@@ -10,7 +10,7 @@
 /* ─────────────────────────────────────────────────────────── shell */
 
 .app {
-  min-height: 100%;
+  min-height: calc(100dvh - var(--bar-height));
   display: grid;
   grid-template-rows: auto 1fr auto;
   max-width: 880px;
@@ -18,7 +18,7 @@
   padding: 0 var(--s5);
 }
 
-header {
+.review-heading {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3);
   padding: var(--s6) 0 var(--s5);
 }
@@ -31,36 +31,6 @@ h1 {
   white-space: nowrap;      /* "Monday / 10 / August" over three lines, once */
 }
 
-/* One quiet way out to the explanation. It sits before the progress
-   count so it is never mistaken for progress. */
-.help {
-  flex: none; width: 24px; height: 24px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: var(--fill); color: var(--label-2);
-  font-size: var(--footnote); font-weight: 600; text-decoration: none;
-  transition: background .2s var(--spring), color .2s var(--spring);
-}
-.help:hover { background: color-mix(in srgb, var(--blue) 16%, var(--fill)); color: var(--blue); }
-.help:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-/* `.help` is a 24px circle for the single "?" glyph; word links need to
-   grow to their content instead of letting the label overflow into the next
-   control. */
-.dashboard-link,
-.kept-link {
-  width: auto; border-radius: 999px; padding: 0 11px;
-  gap: 6px; display: inline-flex; align-items: center;
-}
-.kept-badge {
-  min-width: 1.1em; padding: 0 5px; height: 16px;
-  border-radius: 999px;
-  background: var(--blue-fill); color: #fff;
-  font-size: 11px; line-height: 16px; font-weight: 600;
-  font-variant-numeric: tabular-nums; text-align: center;
-}
-.kept-badge:empty, .kept-badge[data-count="0"] { display: none; }
-
-/* Progress: a remaining count ("10 left"), not dots. Dots capped at 12
-   and were hard to track across a ~10-company pass; the count names it. */
 .progress-count {
   flex: none; white-space: nowrap;
   font: inherit; font-size: var(--footnote); line-height: var(--footnote-lh);
@@ -709,7 +679,7 @@ button.no  { color: var(--red); }
     margin-left: calc(var(--s4) * -1); margin-right: calc(var(--s4) * -1);
     padding-left: var(--s4); padding-right: var(--s4);
   }
-  header { padding: var(--s5) 0 var(--s4); }
+  .review-heading { padding: var(--s5) 0 var(--s4); }
   h1 { font-size: 28px; line-height: 34px; }
   .card { padding: var(--s5); }
   .hero { grid-template-columns: 1fr; gap: var(--s4); }
@@ -724,7 +694,7 @@ button.no  { color: var(--red); }
   .blurb, .why, .evidence { margin-top: var(--s4); }
 }
 @media (max-width: 460px) {
-  header { flex-wrap: wrap; row-gap: var(--s2); }
+  .review-heading { flex-wrap: wrap; row-gap: var(--s2); }
   .progress-count { flex-basis: 100%; text-align: right; }
   .date { display: none; }             /* the header already says Today */
   button .kbd { display: none; }       /* no hardware keyboard to hint at */
@@ -777,8 +747,8 @@ button.yes:hover { background: color-mix(in srgb, var(--green) 90%, var(--label)
   .toast { bottom: calc(190px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 380px) {
-  header { column-gap: var(--s2); }
-  header h1 { flex-basis: 100%; }
+  .review-heading { column-gap: var(--s2); }
+  .review-heading h1 { flex-basis: 100%; }
   .score-row { flex-direction: column; }
   .ident-head { grid-template-columns: 32px minmax(0, 1fr); gap: var(--s2); }
   .mark { width: 32px; height: 32px; }
@@ -787,9 +757,7 @@ button.yes:hover { background: color-mix(in srgb, var(--green) 90%, var(--label)
 /* Keep queue controls separate from site navigation. */
 .app { max-width: 1040px; grid-template-rows: none; display:flex; flex-direction:column }
 main { flex:1; min-width:0 }
-header { padding:16px 0 12px }
-header nav { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
-header nav .help { min-height:36px; border-radius:9px; background:transparent; color:var(--label-2) }
+.review-heading { padding:16px 0 12px }
 .review-tools { display:flex; align-items:center; gap:6px; width:100%; border-top:1px solid var(--separator); padding-top:12px }
 .review-tools button { flex:none; padding:0 12px; min-height:42px; font-size:14px; border-radius:10px }
 .review-tools button:disabled { opacity:.45; cursor:default }
@@ -809,9 +777,7 @@ footer { box-shadow:0 -6px 18px #10264808 }
   .fund-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
 @media(max-width:700px) {
-  header h1 { flex-basis:auto }
-  header nav { width:100%; justify-content:space-between; gap:0 }
-  header nav .help, header nav .help[href="/issues"] { padding:0 4px; font-size:13px }
+  .review-heading h1 { flex-basis:auto }
   .review-tools button { padding:0 9px; min-height:44px }
   .score-row { flex-direction:row }
   .score-head { flex-wrap:wrap }
@@ -832,18 +798,12 @@ footer { box-shadow:0 -6px 18px #10264808 }
 .review-tools button:not(.progress-count) { min-width:44px }
 </style>
 </head>
-<body>
+<body class="page-index">
+<!--APP_HEADER-->
 <div class="app">
-  <header data-testid="today-header">
+  <div class="review-heading" data-testid="today-header">
     <h1 data-testid="today-title">Today</h1>
     <span class="date" id="date" data-testid="today-date"></span>
-    <nav aria-label="Founder Radar">
-    <a class="help dashboard-link" href="/dashboard" data-testid="nav-dashboard" title="Calendar and kept history">Dashboard</a>
-    <a class="help dashboard-link" href="/admin" data-testid="nav-admin" title="Control room: daily flow, settings, prompts and change log">Control room</a>
-    <a class="help kept-link" href="/kept" data-testid="nav-kept" title="Companies you've kept">Kept<span class="kept-badge" id="kept-badge" data-testid="kept-badge" data-count="0"></span></a>
-    <a class="help" href="/issues" data-testid="nav-issues" title="Known issues and recommended fixes">Issues</a>
-    <a class="help" href="/onboarding" data-testid="nav-onboarding" title="How this works">?</a>
-    </nav>
     <div class="review-tools">
     <button type="button" class="progress-count" id="progress" data-testid="progress"></button>
     <button id="undo" hidden>Undo</button>
@@ -857,7 +817,7 @@ footer { box-shadow:0 -6px 18px #10264808 }
         <ul class="directory-list" id="directory-list"></ul>
       </div>
     </div>
-  </header>
+  </div>
   <div class="fund-filter" id="fund-filter" data-testid="fund-filter" hidden>
     <span id="fund-filter-text"></span> · <a href="/?fund=all" data-testid="fund-filter-all">Show all funds</a>
   </div>

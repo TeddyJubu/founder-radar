@@ -11,17 +11,7 @@
 body { margin: 0; background: var(--bg-2, #f5f5f7); color: var(--label, #18202a);
        font: var(--body, 16px)/var(--body-lh, 1.6) var(--font, system-ui); }
 main { max-width: 880px; margin: auto; padding: var(--s6, 32px) var(--s5, 20px) var(--s8, 64px); }
-header, nav, .summary { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
-header { justify-content: space-between; border-bottom: 0.5px solid var(--separator, #ddd); padding-bottom: var(--s5, 20px); }
-nav { gap: var(--s2, 8px); }
-nav a {
-  display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3, 12px);
-  border-radius: 999px; background: var(--bg-3, #fff); color: var(--blue, #175cd3);
-  font: 600 var(--subhead, 15px)/1 var(--font, system-ui); text-decoration: none;
-  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 10px rgba(0,0,0,.04);
-  transition: background .2s var(--spring, ease);
-}
-nav a:hover { background: color-mix(in srgb, var(--blue, #175cd3) 10%, var(--bg-3, #fff)); }
+.summary { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
 :focus-visible { outline: 3px solid var(--blue, #175cd3); outline-offset: 2px; }
 a { color: var(--blue, #175cd3); text-underline-offset: 3px; }
 h1 { margin: 0; font-size: var(--large-title, 32px); line-height: var(--large-title-lh, 1.25); letter-spacing: -.02em; }
@@ -34,7 +24,7 @@ p { margin: 8px 0; }
   border-radius: var(--r-card, 16px); padding: var(--s5, 22px);
   box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 10px rgba(0,0,0,.04);
 }
-.banner { margin: 24px 0; border-left: 4px solid var(--orange, #b7791f); }
+.banner { margin: 24px 0; }
 .summary { align-items: stretch; margin: 24px 0; }
 .summary > div { flex: 1 1 180px; }
 .summary strong {
@@ -51,7 +41,7 @@ article h2 { margin-top: 2px; }
 .status { background: color-mix(in srgb, var(--green, #1e7d37) 16%, transparent); color: var(--green, #1e7d37); }
 .note {
   background: var(--bg-3, white); border: 0.5px solid var(--separator, #ddd);
-  border-left: 4px solid var(--separator, #bbb); border-radius: var(--r-card, 16px);
+   border-radius: var(--r-card, 16px);
   padding: var(--s5, 22px); margin: 24px 0;
 }
 li { margin: 8px 0; }
@@ -62,9 +52,10 @@ footer { margin-top: var(--s6, 30px); font-size: var(--footnote, 13px); }
 }
 </style>
 </head>
-<body>
+<body class="page-issues">
+<!--APP_HEADER-->
 <main>
-<header><h1>Issues</h1><nav aria-label="Main navigation"><a href="/">Today</a><a href="/dashboard">Dashboard</a><a href="/admin">Control room</a><a href="/kept">Kept</a></nav></header>
+<h1>Issues</h1>
 <p class="muted">Updated <time datetime="2026-12-08">8 December 2026</time> · Manually maintained, not live monitoring.</p>
 <section class="banner" aria-label="Overall health">
 <h2>Repairs deployed; discovery coverage still has gaps</h2>

@@ -2,31 +2,31 @@
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
           "Helvetica Neue", Inter, system-ui, sans-serif;
   --sans: var(--font);
-  --large-title: 34px; --large-title-lh: 40px;
+  --large-title: 26px; --large-title-lh: 33px;
   --title1: 28px; --title1-lh: 35px;
   --title2: 22px; --title2-lh: 29px;
   --title3: 20px; --title3-lh: 27px;
-  --headline: 17px; --headline-lh: 24px;
-  --body: 17px; --body-lh: 27px;
-  --subhead: 15px; --subhead-lh: 22px;
+  --headline: 16px; --headline-lh: 24px;
+  --body: 15px; --body-lh: 24px;
+  --subhead: 14px; --subhead-lh: 22px;
   --footnote: 13px; --footnote-lh: 19px;
   --caption: 12px; --caption-lh: 17px;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
   --s6: 32px; --s7: 40px; --s8: 56px;
-  --r-control: 8px; --r-card: 14px; --r-sheet: 20px;
+  --r-control: 6px; --r-card: 8px; --r-sheet: 10px;
 
-  --blue: #245BB0; --green: #22723F; --orange: #985200; --red: #BE2938;
+  --blue: #255b91; --green: #22723F; --orange: #985200; --red: #BE2938;
   --purple: #795098;
-  --blue-fill: #245BB0;
-  --label: #202724;
-  --label-2: #505B55;
-  --label-3: #69736D;
+  --blue-fill: #203d59;
+  --label: #182532;
+  --label-2: #515f6c;
+  --label-3: #626b75;
   --bg: #FFFFFF;
-  --bg-2: #F4F5F2;
+  --bg-2: #fff;
   --bg-3: #FFFFFF;
-  --separator: rgba(43,57,48,0.15);
-  --fill: rgba(65,85,71,0.065);
+  --separator: #e3e7eb;
+  --fill: #f3f6f8;
   --material: rgba(249,250,247,0.94);
   --shadow-card: 0 2px 8px rgba(28,42,32,0.035), 0 12px 32px rgba(28,42,32,0.025);
   --shadow-raised: 0 8px 32px rgba(28,42,32,0.10);
@@ -37,16 +37,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --label: #EDF1ED;
-    --label-2: #B9C3BB;
-    --label-3: #98A59C;
-    --bg: #141A17;
-    --bg-2: #101512;
-    --bg-3: #1B231E;
-    --separator: rgba(188,207,194,0.18);
-    --fill: rgba(188,207,194,0.09);
+    --label: #e6e8eb;
+    --label-2: #bbc1cb;
+    --label-3: #a7b0ba;
+    --bg: #181a1e;
+    --bg-2: #181a1e;
+    --bg-3: #181a1e;
+    --separator: #383d45;
+    --fill: #24282f;
     --material: rgba(20,26,23,0.94);
-    --blue: #86B5FF; --green: #78D699; --orange: #F4B86C; --red: #FF8F96;
+    --blue: #93bfff; --green: #78D699; --orange: #F4B86C; --red: #FF8F96;
     --purple: #C2A0E0;
     --blue-fill: #285FB4;
     --shadow-card: none;
@@ -74,3 +74,88 @@ html, body {
 }
 
 ::selection { background: color-mix(in srgb, var(--blue) 20%, var(--bg)); color: var(--label); }
+
+/* Shared application shell. Keep primary destinations visible at every width. */
+:root { --bar-height:63px; --shell-width:1280px; --gutter:24px; --lift:none }
+html { scrollbar-gutter:stable }
+body .site-header {
+  display:block; margin:0; padding:0; border:0; border-bottom:1px solid var(--separator);
+  background:var(--bg-3); font:500 14px/1.4 var(--font); letter-spacing:normal;
+}
+.site-bar {
+  max-width:var(--shell-width); margin:auto; padding:0 var(--gutter);
+  display:flex; align-items:center; gap:clamp(22px,4vw,56px);
+}
+.site-header nav {
+  display:flex; align-items:center; flex-wrap:nowrap; gap:clamp(14px,2vw,28px);
+  width:auto; margin:0; padding:0; font:inherit; letter-spacing:normal;
+}
+.site-header .site-support { margin-left:auto; font-size:13px }
+.site-header a {
+  display:inline-flex; align-items:center; gap:6px; min-height:62px; padding:0;
+  color:var(--label-2); text-decoration:none; white-space:nowrap; font:inherit;
+  background:none; border:0; border-radius:0; box-shadow:none;
+}
+.site-header .site-name { color:var(--label); font-size:16px; font-weight:650; letter-spacing:-.45px }
+.site-header a:hover { color:var(--blue); text-decoration:none; background:none }
+.site-header a[aria-current] { color:var(--label); box-shadow:inset 0 -2px var(--blue) }
+.site-header a:focus-visible { outline-offset:-2px }
+#kept-badge { font-size:12px; color:var(--label-2); font-variant-numeric:tabular-nums }
+#kept-badge[data-count="0"] { display:none }
+
+body.page-admin,body.page-dashboard { --lift:none }
+body.page-dashboard .wrap,body.page-kept .wrap,body.page-admin .wrap {
+  max-width:var(--shell-width); padding-inline:var(--gutter); padding-top:0;
+}
+body.page-dashboard .dashboard-heading,body.page-kept .heading { margin:28px 0 18px }
+body.page-index .app { max-width:1120px }
+body.page-index .card,body.page-index footer { box-shadow:none }
+body.page-index .review-heading { padding:22px 0 16px }
+body.page-index .review-tools { border:0; padding-top:0 }
+body.page-index .review-tools button { border-radius:var(--r-control) }
+body.page-index .review-tools .progress-count { background:var(--fill); color:var(--label) }
+body.page-index .card h2 { font-size:24px; line-height:1.25; letter-spacing:-.5px }
+body.page-index .blurb { font-size:15px; line-height:1.55 }
+body.page-index .route { background:var(--fill); border-color:transparent }
+body.page-index .diagnostics { border:none; border-top:1px solid var(--separator); border-radius:0 }
+body.page-dashboard :is(input,select,button,.cal-nav,.account-actions a) { border-radius:var(--r-control); box-shadow:none }
+body.page-dashboard .activity { border-radius:0 }
+body.page-dashboard th { font-size:12px; text-transform:none; letter-spacing:0 }
+body.page-dashboard table { border-radius:6px; box-shadow:none }
+body.page-dashboard .pill { border-radius:3px; font-size:12px }
+body.page-admin .settings-list,body.page-admin .table-wrap { border-radius:0 }
+body.page-help .wrap,body.page-issues main,body.page-onboarding .page {
+  max-width:860px; margin:auto; padding:28px var(--gutter) 64px;
+  font-size:15px; line-height:1.65; overflow-wrap:anywhere;
+}
+body.page-onboarding .hero { padding:0 0 20px }
+body.page-onboarding .hero p,body.page-help .wrap > h1 + p { font-size:16px; line-height:1.6; color:var(--label-2); max-width:70ch }
+body.page-issues :is(.summary > div,article),body.page-onboarding figure {
+  border:0; border-radius:0; border-top:1px solid var(--separator); box-shadow:none; padding:18px 0;
+}
+body.page-issues :is(.banner,.note),body.page-help .note,body.page-onboarding .expect div {
+  border:0; border-radius:var(--r-control); background:var(--fill); box-shadow:none; padding:16px;
+}
+body.page-issues .badge { border-radius:3px }
+body.page-onboarding .cta { box-shadow:none; border-radius:var(--r-control) }
+body:is(.page-help,.page-issues,.page-onboarding) h2 { font-size:20px; line-height:1.35; letter-spacing:-.45px }
+body[class^="page-"] h1:not(.visually-hidden) {
+  font:650 var(--large-title)/var(--large-title-lh) var(--font); letter-spacing:-.85px; max-width:none;
+}
+@media(max-width:819px) {
+  :root { --bar-height:93px; --gutter:16px }
+  .site-bar { display:grid; grid-template-columns:auto 1fr; gap:0 }
+  .site-header a { min-height:46px }
+  .site-header .site-main { grid-area:2/1/3/3; justify-content:space-between; gap:4px; font-size:clamp(11px,3.4vw,14px) }
+  .site-header .site-support { grid-area:1/2; gap:clamp(9px,3vw,18px); font-size:12px }
+  .site-header .site-name { font-size:15px }
+  .site-header .site-main a { gap:4px }
+  body.page-dashboard .dashboard-heading,body.page-kept .heading { margin:20px 0 14px }
+  body.page-index .review-heading { padding:14px 0 }
+  body.page-index .card h2 { font-size:21px }
+}
+@media(max-width:540px) {
+  :root { --large-title:23px; --large-title-lh:29px }
+  body.page-dashboard .dashboard-heading { gap:10px }
+  body.page-dashboard .dashboard-heading a { font-size:13px }
+}

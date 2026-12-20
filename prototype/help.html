@@ -12,15 +12,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .wrap { max-width: 720px; margin: 0 auto; padding: var(--s6) var(--s5) var(--s8); }
-header {
-  display: flex; align-items: baseline; gap: var(--s4); flex-wrap: wrap;
-  padding-bottom: var(--s5); border-bottom: 0.5px solid var(--separator);
-  margin-bottom: var(--s6);
-}
-h1 { font-size: var(--title1); margin: 0; letter-spacing: -0.02em; }
-.nav { margin-left: auto; display: flex; gap: var(--s4); }
-.nav a { color: var(--blue); text-decoration: none; font-size: var(--subhead); }
-.nav a:hover { text-decoration: underline; }
+h1 { font-size: var(--title1); margin: 0 0 16px; letter-spacing: -0.02em; }
 
 h2 {
   font-size: var(--title2); line-height: var(--title2-lh);
@@ -42,12 +34,9 @@ code {
 }
 a { color: var(--blue); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .wrap { max-width: 780px; padding-top: var(--s7); padding-bottom: 88px; }
-header { align-items: flex-start; gap: var(--s4) var(--s5); padding-bottom: var(--s5); border-bottom-width: 1px; }
 h1 { max-width: 15ch; font-size: var(--large-title); line-height: var(--large-title-lh); font-weight: 650; letter-spacing: -0.035em; text-wrap: balance; }
-.nav { gap: var(--s4); padding-top: 7px; flex-wrap: wrap; }
-.nav a { display: inline-flex; align-items: center; min-height: 32px; font-weight: 500; }
 .wrap > p, .wrap > ul, .wrap > ol { max-width: var(--prose-measure); }
-.wrap > header + p { color: var(--label-2); font-size: var(--title3); line-height: 1.55; margin-bottom: var(--s6); }
+.wrap > h1 + p { color: var(--label-2); font-size: var(--title3); line-height: 1.55; margin-bottom: var(--s6); }
 h2 { margin-top: 48px; margin-bottom: var(--s4); padding-top: var(--s5); border-top: 1px solid var(--separator); font-weight: 650; text-wrap: balance; }
 p { margin-bottom: var(--s4); }
 ul, ol { padding-left: 1.4em; margin-bottom: var(--s5); }
@@ -56,29 +45,21 @@ li + li { margin-top: var(--s3); }
 li::marker { color: var(--label-3); font-weight: 600; font-size: 0.85em; }
 strong, b { font-weight: 600; }
 code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84em; padding: 2px 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; overflow-wrap: anywhere; }
-.note { margin: var(--s5) 0; padding: var(--s4) var(--s5); border-radius: 0 var(--r-control) var(--r-control) 0; border-left: 2px solid var(--separator); background: var(--bg-2); line-height: 1.65; overflow-wrap: anywhere; }
+.note { margin: var(--s5) 0; padding: var(--s4) var(--s5); border-radius: 0 var(--r-control) var(--r-control) 0; background: var(--fill); line-height: 1.65; overflow-wrap: anywhere; }
 a:hover { text-decoration-thickness: 2px; }
 @media (max-width: 600px) {
   .wrap { padding: var(--s5) 20px var(--s8); }
-  header { display: block; margin-bottom: var(--s5); }
   h1 { font-size: 30px; line-height: 36px; max-width: 18ch; }
-  .nav { margin-top: var(--s4); padding-top: 0; gap: var(--s5); }
   h2 { margin-top: var(--s6); font-size: 21px; }
-  .wrap > header + p { font-size: 18px; }
+  .wrap > h1 + p { font-size: 18px; }
   .note { padding: var(--s4); }
 }
 </style>
 </head>
-<body>
+<body class="page-help">
+<!--APP_HEADER-->
 <div class="wrap" data-testid="help">
-  <header>
-    <h1>How the parts connect</h1>
-    <nav class="nav">
-      <a href="/dashboard" data-testid="nav-dashboard">Dashboard</a>
-      <a href="/kept" data-testid="nav-kept">Kept</a>
-      <a href="/" data-testid="nav-today">← Today</a>
-    </nav>
-  </header>
+  <h1>How the parts connect</h1>
 
   <p>Three production interfaces and a small web review surface, one database.
      The daily run writes companies and scores into SQLite; everything else is a
