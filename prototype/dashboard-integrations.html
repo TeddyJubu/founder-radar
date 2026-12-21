@@ -1,0 +1,63 @@
+<section aria-labelledby="connections-heading">
+  <h2 id="connections-heading">Connections</h2>
+  <div class="connection-grid">
+    <div class="connection-panel" id="monid-connection" data-connection="monid">
+      <h3>Monid</h3>
+      <p class="lede">Connect a workspace key for free lookups in Radar chat. Start a message with <code>/monid</code> and your research question.</p>
+      <a href="https://app.monid.ai/access/api-keys" target="_blank" rel="noopener noreferrer">Create a Monid API key</a>
+      <p role="status">Checking connection…</p>
+      <form method="post" hidden>
+        <label>Monid API key <input name="api_key" type="password" autocomplete="off" maxlength="512" required></label>
+        <div><button type="submit">Connect Monid</button> <button type="button" data-disconnect hidden>Disconnect</button></div>
+      </form>
+    </div>
+    <div class="connection-panel" id="agentmail-connection" data-connection="agentmail">
+      <h3>AgentMail</h3>
+      <p class="lede">Connect an existing inbox using an inbox-scoped API key with inbox read access.</p>
+      <a href="https://console.agentmail.to/" target="_blank" rel="noopener noreferrer">Open AgentMail Console</a>
+      <p role="status">Checking connection…</p>
+      <form method="post" hidden>
+        <label>Inbox address <input name="inbox" type="email" autocomplete="off" maxlength="254" required></label>
+        <label>AgentMail API key <input name="api_key" type="password" autocomplete="off" maxlength="512" required></label>
+        <div><button type="submit">Connect AgentMail</button> <button type="button" data-disconnect hidden>Disconnect</button></div>
+      </form>
+    </div>
+  </div>
+</section>
+<script>
+for (const panel of document.querySelectorAll('[data-connection]')) {
+  const form = panel.querySelector('form');
+  const status = panel.querySelector('[role=status]');
+  const disconnect = form.querySelector('[data-disconnect]');
+  const path = '/api/admin/integrations/' + panel.dataset.connection;
+
+  async function update(action, body) {
+    const fields = [...form.elements];
+    for (const field of fields) field.disabled = true;
+    try {
+      const options = action ? {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+      } : {};
+      const response = await fetch(path + (action ? '/' + action : ''), options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Connection request failed.');
+      status.textContent = data.connected ? 'Connected · ' + data.label : 'Ready to connect';
+      disconnect.hidden = !data.connected;
+      if (form.elements.inbox) form.elements.inbox.value = data.label || '';
+    } catch (error) {
+      status.textContent = error instanceof SyntaxError ? 'Connection status is unavailable.' : error.message;
+    } finally {
+      form.elements.api_key.value = '';
+      form.hidden = false;
+      for (const field of fields) field.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    update('connect', Object.fromEntries(new FormData(form)));
+  });
+  disconnect.addEventListener('click', () => update('disconnect', {}));
+  update();
+}
+</script>

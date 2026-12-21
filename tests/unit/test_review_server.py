@@ -50,6 +50,8 @@ def test_dashboard_account_options(web, roles, manage_users):
         assert "Change password" in page
         assert ('href="/admin#users"' in page) is manage_users
         assert ('href="/admin#ai-connection"' in page) is manage_users
+        assert ('id="agentmail-connection"' in page) is manage_users
+        assert ('id="monid-connection"' in page) is manage_users
         assert "{{ACCOUNT_MANAGEMENT}}" not in page
     finally:
         client.close()
@@ -527,6 +529,96 @@ def test_codex_device_code_is_visible_only_to_administrators(web, monkeypatch):
         assert ("user_code" in body) is (role == "authp/admin")
         assert ("verification_uri" in body) is (role == "authp/admin")
         assert ("expires_at" in body) is (role == "authp/admin")
+
+
+def test_dashboard_connections_require_admin_and_store_verified_keys_privately(web, monkeypatch, tmp_path):
+    from radar.admin import integrations
+
+    monkeypatch.setenv("RADAR_INTEGRATIONS_DIR", str(tmp_path))
+    calls = []
+
+    def provider(base, path, *, key):
+        calls.append((base, path, key))
+        if key == "invalid-key":
+            raise integrations.IntegrationError("The provider rejected this key.")
+        return {"inbox_id": "radar@agentmail.to"}
+
+    monkeypatch.setattr(integrations, "_request", provider)
+    admin = {"X-Token-User-Roles": "authp/user authp/admin"}
+    member = {"X-Token-User-Roles": "authp/user radar/writer"}
+    path = "/api/admin/integrations/agentmail"
+    body = {"api_key": "valid-test-key", "inbox": "radar@agentmail.to"}
+    assert request(web, "GET", path, headers=member)[0] == 403
+    assert request(web, "GET", path + "/connect", headers=admin)[0] == 404
+    assert post(web, path + "/connect", body, headers=member)[0] == 403
+    assert post(web, path + "/connect", body, headers={**admin, "Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert not calls
+    expected = {"connected": True, "label": "radar@agentmail.to"}
+    assert post(web, path + "/connect", body, headers=admin) == (200, expected)
+    state = tmp_path / "agentmail.json"
+    assert (state.stat().st_mode & 0o777) == 0o600
+    assert calls == [(integrations.AGENTMAIL, "/v0/inboxes/radar%40agentmail.to", "valid-test-key")]
+    assert post(web, path + "/connect", {**body, "api_key": "invalid-key"}, headers=admin)[0] == 502
+    assert request(web, "GET", path, headers=admin) == (200, expected)
+    assert post(web, path + "/disconnect", {}, headers=admin) == (200, {"connected": False, "label": ""})
+    assert not state.exists()
+
+
+def test_monid_chat_runs_only_readonly_fixed_free_endpoint(web, monkeypatch, tmp_path):
+    from radar.admin import integrations
+    from radar.agents.codex import CodexRunner
+
+    monkeypatch.setenv("RADAR_INTEGRATIONS_DIR", str(tmp_path))
+    zero = {"type": "PER_CALL", "amount": {"value": 0, "currency": "USD"}}
+    paid = {"type": "PER_RESULT", "amount": {"value": 0.2, "currency": "USD"}}
+    tool = {"provider": "tinyfish", "endpoint": "/free/search", "price": zero}
+    calls = []
+    changed_prices = False
+
+    def provider(base, path, **kwargs):
+        calls.append((path, kwargs))
+        assert base == integrations.MONID
+        if path == "/v1/auth/whoami":
+            return {"workspace": {"name": "Radar test"}}
+        if path == "/public/v1/endpoints":
+            assert kwargs["params"]["readonly"] == "true"
+            return {"items": [tool, {**tool, "endpoint": "/paid", "price": paid}]}
+        if path == "/v1/inspect":
+            assert kwargs["body"] == {"provider": tool["provider"], "endpoint": tool["endpoint"]}
+            return {"price": paid if changed_prices else zero, "input": {"body": {}}}
+        assert path == "/v1/run"
+        assert kwargs["body"] == {
+            "provider": tool["provider"], "endpoint": tool["endpoint"], "maxCost": 0,
+            "input": {"body": {"query": "Radar example"}}, "tag": "founder-radar",
+        }
+        return {"status": "COMPLETED", "output": {"results": ["https://example.org/radar"]}}
+
+    def model(self, prompt, *, schema, allow_tools):
+        assert not allow_tools
+        assert "secret-test-key" not in prompt
+        if "tool" in schema["properties"]:
+            assert "/paid" not in prompt
+            return json.dumps({"tool": 0, "input": '{"body":{"query":"Radar example"}}'})
+        assert "https://example.org/radar" in prompt
+        return json.dumps({"reply": "Result: https://example.org/radar"})
+
+    monkeypatch.setattr(integrations, "_request", provider)
+    monkeypatch.setattr(CodexRunner, "run", model)
+    admin = {"X-Token-User-Roles": "authp/user authp/admin", "X-Token-User-Email": "admin@example.test"}
+    member = {**admin, "X-Token-User-Roles": "authp/user radar/writer"}
+    chat = {"message": "/monid Radar example"}
+    assert post(web, "/api/radar-chat", chat, headers=member)[0] == 403
+    assert not calls
+    code, response = post(web, "/api/radar-chat", chat, headers=admin)
+    assert code == 200 and response["view"]["href"] == "/dashboard#monid-connection"
+    assert post(web, "/api/admin/integrations/monid/connect", {"api_key": "secret-test-key"}, headers=admin) == (
+        200, {"connected": True, "label": "Radar test"},
+    )
+    code, response = post(web, "/api/radar-chat", chat, headers=admin)
+    assert code == 200 and "https://example.org/radar" in response["reply"]
+    changed_prices = True
+    assert post(web, "/api/radar-chat", chat, headers=admin)[0] == 502
+    assert sum(path == "/v1/run" for path, _ in calls) == 1
 
 
 def test_radar_chat_gets_sanitized_scan_performance_for_admin_only(web, monkeypatch):

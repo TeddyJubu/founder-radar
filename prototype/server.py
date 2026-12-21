@@ -2213,6 +2213,33 @@ def make_handler(conn: sqlite3.Connection):
                 return (self.headers.get("X-Token-User-Email") or "").strip()
             return ""
 
+        def _integration(self, path: str, *, write: bool) -> None:
+            if "authp/admin" not in self._roles():
+                self._json(403, {"error": "Administrator access required."})
+                return
+            from radar.admin.integrations import connection
+
+            service, _, action = path.removeprefix("/api/admin/integrations/").partition("/")
+            if write:
+                if action not in {"connect", "disconnect"}:
+                    self._json(404, {"error": "Connection action not found."})
+                    return
+                refusal = write_request_refusal(self.headers)
+                if refusal:
+                    self._json(refusal[0], {"error": refusal[1]})
+                    return
+                try:
+                    body = self._read_json()
+                except ValueError:
+                    self._json(400, {"error": "Invalid connection request."})
+                    return
+            else:
+                if action:
+                    self._json(404, {"error": "Connection action not found."})
+                    return
+                action, body = "status", {}
+            self._json(*connection(service, action, body))
+
         def _radar_chat(self, path: str) -> None:
             identity = self._chat_identity()
             admin = "authp/admin" in self._roles()
@@ -2302,11 +2329,16 @@ def make_handler(conn: sqlite3.Connection):
                     render_calendar(conn, year, month, date.today()),
                 )
                 page = page.replace("<!--KEPT_TABLE-->", render_kept_table(conn))
+                admin = "authp/admin" in self._roles()
                 page = page.replace(
                     "{{ACCOUNT_MANAGEMENT}}",
                     '<a href="/admin#users" data-testid="manage-users">User management</a>'
                     '<a href="/admin#ai-connection" data-testid="connect-codex">Connect Codex</a>'
-                    if "authp/admin" in self._roles() else "",
+                    '<a href="#monid-connection">Monid</a><a href="#agentmail-connection">AgentMail</a>'
+                    if admin else "",
+                ).replace(
+                    "<!--INTEGRATIONS-->",
+                    (HERE / "dashboard-integrations.html").read_text(encoding="utf-8") if admin else "",
                 )
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             elif self.path in ("/help", "/help.html", "/ops"):
@@ -2343,6 +2375,8 @@ def make_handler(conn: sqlite3.Connection):
                         'aria-labelledby="tab-users" hidden>' + panel + '</section>',
                     )
                 self._send(200, page.encode(), "text/html; charset=utf-8")
+            elif self.path.startswith("/api/admin/integrations/"):
+                self._integration(urlsplit(self.path).path, write=False)
             elif self.path.startswith("/api/admin/"):
                 path = urlsplit(self.path).path
                 code, payload = admin_get(conn, path)
@@ -2361,6 +2395,9 @@ def make_handler(conn: sqlite3.Connection):
                 self._send(404, b"not found", "text/plain")
 
         def do_POST(self) -> None:         # noqa: N802
+            if self.path.startswith("/api/admin/integrations/"):
+                self._integration(urlsplit(self.path).path, write=True)
+                return
             if self.path in ("/api/radar-chat", "/api/radar-chat/apply"):
                 self._radar_chat(self.path)
                 return

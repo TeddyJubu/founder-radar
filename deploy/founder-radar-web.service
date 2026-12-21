@@ -49,6 +49,8 @@ Nice=5
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+StateDirectory=founder-radar-integrations
+StateDirectoryMode=0700
 ReadWritePaths=/opt/founder-radar/data /opt/founder-radar/logs /opt/founder-radar/backups /var/lib/founder-radar-codex
 
 StandardOutput=append:/opt/founder-radar/logs/web.log

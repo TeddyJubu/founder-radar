@@ -92,6 +92,13 @@ button { color:var(--blue); cursor:pointer }
 button:hover { border-color:var(--blue) }
 #results { font-size:14px; margin:6px 0 14px }
 #account { padding-top:20px; border-top:1px solid var(--separator) }
+.connection-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px }
+.connection-panel { border:1px solid var(--separator); border-radius:14px; background:var(--bg-3); padding:16px }
+.connection-panel h3 { margin:0 0 6px; font-size:var(--headline) }
+.connection-panel form { display:grid; justify-items:start; width:100% }
+.connection-panel label { display:grid; gap:4px; width:100% }
+.connection-panel input { box-sizing:border-box; width:100%; max-width:360px }
+.connection-panel [role=status] { color:var(--label-2); font-size:var(--subhead); margin:8px 0 12px }
 td { overflow-wrap:anywhere }
 td.dt { white-space:nowrap }
 @media(max-width:900px) {
@@ -310,6 +317,7 @@ td { font-size:14px; line-height:1.55; padding:17px 12px }
       {{ACCOUNT_MANAGEMENT}}
     </div>
   </section>
+  <!--INTEGRATIONS-->
 
 </div>
 <script>
