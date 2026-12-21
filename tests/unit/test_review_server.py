@@ -33,6 +33,7 @@ from tests.fakes import FakeSheetGateway, seed_companies
 @pytest.mark.parametrize("roles,manage_users", [
     ("authp/user authp/admin", True),
     ("authp/user authp/member", False),
+    ("authp/user radar/writer", False),
     ("authp/user", False),
     ("admin", False),
     ("", False),
@@ -48,6 +49,7 @@ def test_dashboard_account_options(web, roles, manage_users):
         assert 'href="/auth/profile/"' in page
         assert "Change password" in page
         assert ('href="/admin#users"' in page) is manage_users
+        assert ('href="/admin#ai-connection"' in page) is manage_users
         assert "{{ACCOUNT_MANAGEMENT}}" not in page
     finally:
         client.close()
@@ -509,6 +511,61 @@ def test_writer_can_review_but_cannot_manage_infrastructure(web):
     for headers in [reader, writer]:
         for path in ("/api/admin/codex/connect", "/api/admin/backups/restore"):
             assert post(web, path, {}, headers=headers)[0] == 403
+
+
+def test_codex_device_code_is_visible_only_to_administrators(web, monkeypatch):
+    monkeypatch.setattr("prototype.server.codex_auth_response", lambda action: (200, {
+        "status": "pending", "user_code": "TEST-CODE",
+        "verification_uri": "https://auth.openai.com/codex/device", "expires_at": 123,
+    }))
+    for role in ("authp/admin", "radar/writer", "authp/member"):
+        status, body = request(web, "GET", "/api/admin/codex", headers={
+            "X-Token-User-Roles": f"authp/user {role}",
+        })
+        assert status == 200
+        assert body["status"] == "pending"
+        assert ("user_code" in body) is (role == "authp/admin")
+        assert ("verification_uri" in body) is (role == "authp/admin")
+        assert ("expires_at" in body) is (role == "authp/admin")
+
+
+def test_radar_chat_gets_sanitized_scan_performance_for_admin_only(web, monkeypatch):
+    from radar.agents.codex import CodexRunner
+
+    with sqlite3.connect(web.path) as conn:
+        run = conn.execute(
+            "INSERT INTO run (started_at, finished_at, mode, status, items_fetched, llm_calls, error) "
+            "VALUES ('2026-08-01T06:00:00Z', '2026-08-01T06:07:00Z', 'daily', 'partial', 123, 9, 'raw error')"
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO run (started_at, mode, status) VALUES ('2026-08-02T06:00:00Z', 'rescore', 'ok')"
+        )
+        conn.execute(
+            "INSERT INTO run_source (run_id, source_key, status, items, duration_ms, error) "
+            "VALUES (?, 'sample_feed', 'degraded', 10, 500, 'raw source error')", (run,),
+        )
+    prompts = []
+
+    def answer(self, prompt, **kwargs):
+        prompts.append(prompt)
+        assert kwargs["allow_tools"] is False
+        return json.dumps({"reply": "Scan performance", "action": "none", "key": "", "value": ""})
+
+    monkeypatch.setattr(CodexRunner, "run", answer)
+    for role in ("authp/admin", "authp/member"):
+        assert post(web, "/api/radar-chat", {"message": "How did the scan perform?"}, headers={
+            "X-Token-User-Roles": f"authp/user {role}", "X-Token-User-Email": "user@example.test",
+        })[0] == 200
+    contexts = [json.loads(prompt.split("Live context: ", 1)[1].splitlines()[0]) for prompt in prompts]
+    admin, member = contexts
+    performance = admin["scan_performance"]
+    daily_run, = performance["daily_core_runs"]
+    assert (daily_run["id"], daily_run["duration_s"], daily_run["llm_calls"]) == (run, 420, 9)
+    assert performance["latest_run_sources"] == [
+        {"source_key": "sample_feed", "status": "degraded", "items": 10, "duration_ms": 500}
+    ]
+    assert "error" not in daily_run
+    assert "scan_performance" not in member
 
 
 def test_chat_proposals_require_admin_identity_and_are_single_use(web, monkeypatch):

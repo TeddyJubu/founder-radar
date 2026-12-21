@@ -2264,6 +2264,10 @@ def make_handler(conn: sqlite3.Connection):
                     for row in today.get("companies", [])[:12]
                 ],
             }
+            if admin:
+                from radar.admin.flow import scan_performance
+
+                context["scan_performance"] = scan_performance(conn)
             code, payload = radar_chat.ask(body, context, identity, admin)
             self._json(code, payload)
 
@@ -2298,11 +2302,11 @@ def make_handler(conn: sqlite3.Connection):
                     render_calendar(conn, year, month, date.today()),
                 )
                 page = page.replace("<!--KEPT_TABLE-->", render_kept_table(conn))
-                roles = (self.headers.get("X-Token-User-Roles") or "").split()
                 page = page.replace(
                     "{{ACCOUNT_MANAGEMENT}}",
-                    '<a href="/admin#users" data-testid="manage-users">'
-                    'User management</a>' if "authp/admin" in roles else "",
+                    '<a href="/admin#users" data-testid="manage-users">User management</a>'
+                    '<a href="/admin#ai-connection" data-testid="connect-codex">Connect Codex</a>'
+                    if "authp/admin" in self._roles() else "",
                 )
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             elif self.path in ("/help", "/help.html", "/ops"):
@@ -2340,7 +2344,12 @@ def make_handler(conn: sqlite3.Connection):
                     )
                 self._send(200, page.encode(), "text/html; charset=utf-8")
             elif self.path.startswith("/api/admin/"):
-                code, payload = admin_get(conn, urlsplit(self.path).path)
+                path = urlsplit(self.path).path
+                code, payload = admin_get(conn, path)
+                roles = self._roles()
+                if path == "/api/admin/codex" and roles and "authp/admin" not in roles:
+                    payload = {key: value for key, value in payload.items()
+                               if key not in {"user_code", "verification_uri", "expires_at"}}
                 self._send(code, json.dumps(payload, default=str).encode(),
                            "application/json")
             elif self.path.startswith("/api/today"):

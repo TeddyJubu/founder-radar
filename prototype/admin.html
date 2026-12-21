@@ -635,8 +635,8 @@ body.writer :is(#codex-card, #panel-backups)::after { content:"An administrator 
     </section>
 
     <section class="codex-card" id="codex-card" data-testid="codex-card" aria-labelledby="codex-title">
-      <h2 class="section-title" id="codex-title">AI connection</h2>
-      <p class="lede-sm">Connect signs in both the pipeline and Telegram AI using this same button, verifies both connections, then automatically switches extraction and Today QA to Codex. Already signed-in accounts are reused. Separate service identities may need two OpenAI approvals, shown here one at a time; credentials are never copied between them. If sign-in or verification fails, your current providers stay unchanged. Connecting does not start a scan or stop Hermes, and does not start the Telegram bot. Test connection verifies both saved sign-ins; verification uses a small amount of plan usage.</p>
+      <h2 class="section-title" id="codex-title" tabindex="-1">AI connection</h2>
+      <p class="lede-sm">Connect your OpenAI account to use Codex in Radar chat. Connect signs in both the pipeline and Telegram AI using this same button, verifies both connections, then automatically switches extraction and Today QA to Codex. Already signed-in accounts are reused. Separate service identities may need two OpenAI approvals, shown here one at a time; credentials are never copied between them. If sign-in or verification fails, your current providers stay unchanged. Connecting does not start a scan or stop Hermes, and does not start the Telegram bot. Test connection verifies both saved sign-ins; verification uses a small amount of plan usage.</p>
       <div class="codex-status">
         <span class="pill p-off" id="codex-status" data-testid="codex-status">—</span>
         <span class="cell-sub" id="codex-test-result" data-testid="codex-test-result"></span>
@@ -985,6 +985,7 @@ function todayQaMessage(d) {
 
   function tabFromHash() {
     var h = location.hash.replace('#', '');
+    if (h === 'ai-connection') return 'settings';
     if (h === 'users' && !$('tab-users')) return 'users-access-required';
     return TABS.indexOf(h) >= 0 ? h : 'flow';
   }
@@ -1006,7 +1007,11 @@ function todayQaMessage(d) {
     });
     if (name !== 'settings') codexStop();
     if (name === 'flow') loadFlow();
-    else if (name === 'settings') { loadSettings(false); codexEnter(); }
+    else if (name === 'settings') {
+      loadSettings(false);
+      codexEnter();
+      if (location.hash === '#ai-connection') $('codex-title').focus();
+    }
     else if (name === 'prompts') activatePrompts();
     else if (name === 'backups') loadBackups();
     else if (name === 'changes') loadChanges();
@@ -2555,7 +2560,7 @@ function todayQaMessage(d) {
   rail.addEventListener('change', orientTabs);
   orientTabs();
   var start = tabFromHash();
-  if (start !== 'users-access-required' && location.hash !== '#' + start) {
+  if (start !== 'users-access-required' && location.hash !== '#ai-connection' && location.hash !== '#' + start) {
     history.replaceState(null, '', '#' + start);
   }
   activate(start);

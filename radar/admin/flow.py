@@ -153,10 +153,23 @@ def _run_dict(row: sqlite3.Row) -> dict:
     return out
 
 
-def _runs(conn: sqlite3.Connection) -> list[dict]:
+def _runs(conn: sqlite3.Connection, *, mode: str | None = None) -> list[dict]:
     cols = ", ".join(_RUN_COLUMNS)
-    rows = _rows(conn, f"SELECT {cols} FROM run ORDER BY id DESC LIMIT ?", (RUNS_LIMIT,))
+    rows = _rows(conn, f"SELECT {cols} FROM run WHERE (? IS NULL OR mode = ?) "
+                 "ORDER BY id DESC LIMIT ?", (mode, mode, RUNS_LIMIT))
     return [_run_dict(r) for r in rows]
+
+
+def scan_performance(conn: sqlite3.Connection) -> dict:
+    """Recent daily scan metrics for Radar chat, excluding raw error text."""
+    runs = _runs(conn, mode="daily")
+    sources = _run_sources(conn, runs[0]["id"]) if runs else []
+    return {
+        "daily_core_runs": [{key: value for key, value in run.items() if key != "error"}
+                            for run in runs],
+        "latest_run_sources": [{key: value for key, value in source.items() if key != "error"}
+                               for source in sources],
+    }
 
 
 def _duration_s(started_at: str | None, finished_at: str | None) -> float | None:
